@@ -65,7 +65,7 @@ func TestActionIsValid(t *testing.T) {
 }
 
 func TestGetIncompleteUploadConditionKeys(t *testing.T) {
-	keys := createActionConditionKeyMap()
+	keys := IAMActionConditionKeyMap
 	got, want := keys[GetIncompleteUploadAction], keys[ListMultipartUploadPartsAction]
 	if got.IsEmpty() || !got.Difference(want).IsEmpty() || !want.Difference(got).IsEmpty() {
 		t.Fatalf("s3:GetIncompleteUpload condition keys %v, want %v", got, want)
