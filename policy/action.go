@@ -97,6 +97,10 @@ const (
 	// ListMultipartUploadPartsAction - ListParts Rest API action.
 	ListMultipartUploadPartsAction Action = "s3:ListMultipartUploadParts"
 
+	// GetIncompleteUploadAction - GetPart Rest API action on a multipart upload
+	// that is still in progress.
+	GetIncompleteUploadAction Action = "s3:GetIncompleteUpload"
+
 	// PutBucketLifecycleAction - PutBucketLifecycle Rest API action.
 	PutBucketLifecycleAction Action = "s3:PutLifecycleConfiguration"
 
@@ -270,6 +274,7 @@ var SupportedActions = map[Action]struct{}{
 	ListenNotificationAction:                       {},
 	ListenBucketNotificationAction:                 {},
 	ListMultipartUploadPartsAction:                 {},
+	GetIncompleteUploadAction:                      {},
 	PutBucketLifecycleAction:                       {},
 	GetBucketLifecycleAction:                       {},
 	PutBucketNotificationAction:                    {},
@@ -330,6 +335,7 @@ var SupportedObjectActions = map[Action]struct{}{
 	DeleteObjectAction:                             {},
 	GetObjectAction:                                {},
 	ListMultipartUploadPartsAction:                 {},
+	GetIncompleteUploadAction:                      {},
 	PutObjectAction:                                {},
 	BypassGovernanceRetentionAction:                {},
 	PutObjectRetentionAction:                       {},
@@ -501,6 +507,8 @@ func createActionConditionKeyMap() ActionConditionKeyMap {
 		ListenBucketNotificationAction: condition.NewKeySet(commonKeys...),
 
 		ListMultipartUploadPartsAction: condition.NewKeySet(commonKeys...),
+
+		GetIncompleteUploadAction: condition.NewKeySet(commonKeys...),
 
 		PutObjectAction: condition.NewKeySet(
 			append([]condition.Key{

@@ -30,6 +30,7 @@ func TestActionIsObjectAction(t *testing.T) {
 		{DeleteObjectAction, true},
 		{GetObjectAction, true},
 		{ListMultipartUploadPartsAction, true},
+		{GetIncompleteUploadAction, true},
 		{PutObjectAction, true},
 		{CreateBucketAction, false},
 	}
@@ -50,6 +51,7 @@ func TestActionIsValid(t *testing.T) {
 	}{
 		{PutObjectAction, true},
 		{AbortMultipartUploadAction, true},
+		{GetIncompleteUploadAction, true},
 		{Action("foo"), false},
 	}
 
@@ -59,5 +61,13 @@ func TestActionIsValid(t *testing.T) {
 		if testCase.expectedResult != result {
 			t.Fatalf("case %v: expected: %v, got: %v", i+1, testCase.expectedResult, result)
 		}
+	}
+}
+
+func TestGetIncompleteUploadConditionKeys(t *testing.T) {
+	keys := createActionConditionKeyMap()
+	got, want := keys[GetIncompleteUploadAction], keys[ListMultipartUploadPartsAction]
+	if got.IsEmpty() || !got.Difference(want).IsEmpty() || !want.Difference(got).IsEmpty() {
+		t.Fatalf("s3:GetIncompleteUpload condition keys %v, want %v", got, want)
 	}
 }
