@@ -329,3 +329,47 @@ func TestKMSKeyIDConditionSpelling(t *testing.T) {
 		}
 	}
 }
+
+// A bucket-level request is matched as "bucket/", which a bucket pattern with a
+// wildcard before its end ("prod-?", "*-prod") does not match on its own, so an
+// Allow written that way must still grant and a Deny or NotResource must still
+// apply, as AWS matches such a pattern against the bucket name.
+func TestBucketLevelResourceWildcards(t *testing.T) {
+	allowAll := `{"Effect":"Allow","Action":["s3:*"],"Resource":["arn:aws:s3:::*"]},`
+	for _, tc := range []struct {
+		name   string
+		policy string
+		action Action
+		bucket string
+		object string
+		want   bool
+	}{
+		{"? allow", `{"Effect":"Allow","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::equipa-?"]}`, ListBucketAction, "equipa-1", "", true},
+		{"? allow, inner", `{"Effect":"Allow","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::eq?ipa-1"]}`, ListBucketAction, "equipa-1", "", true},
+		{"? allow, one character only", `{"Effect":"Allow","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::equipa-?"]}`, ListBucketAction, "equipa-12", "", false},
+		{"leading * allow", `{"Effect":"Allow","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::*-prod"]}`, ListBucketAction, "app-prod", "", true},
+		{"leading * allow, other bucket", `{"Effect":"Allow","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::*-prod"]}`, ListBucketAction, "app-dev", "", false},
+		{"inner * allow", `{"Effect":"Allow","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::prod-*-logs"]}`, ListBucketAction, "prod-eu-logs", "", true},
+		{"deny", allowAll + `{"Effect":"Deny","Action":["s3:DeleteBucket"],"Resource":["arn:aws:s3:::*-prod"]}`, DeleteBucketAction, "app-prod", "", false},
+		{"deny, other bucket", allowAll + `{"Effect":"Deny","Action":["s3:DeleteBucket"],"Resource":["arn:aws:s3:::*-prod"]}`, DeleteBucketAction, "app-dev", "", true},
+		{"not-resource allow, excluded bucket", `{"Effect":"Allow","Action":["s3:ListBucket"],"NotResource":["arn:aws:s3:::*-prod"]}`, ListBucketAction, "app-prod", "", false},
+		{"not-resource allow, other bucket", `{"Effect":"Allow","Action":["s3:ListBucket"],"NotResource":["arn:aws:s3:::*-prod"]}`, ListBucketAction, "app-dev", "", true},
+		{"not-resource deny, excluded bucket", allowAll + `{"Effect":"Deny","Action":["s3:ListBucket"],"NotResource":["arn:aws:s3:::*-dev"]}`, ListBucketAction, "app-dev", "", true},
+		{"bucket/* still covers the bucket", `{"Effect":"Allow","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::mybucket/*"]}`, ListBucketAction, "mybucket", "", true},
+		{"object key ending in / is not trimmed", `{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/di?"]}`, GetObjectAction, "b", "dir/", false},
+		{"KMS key ?", `{"Effect":"Allow","Action":["admin:KMSCreateKey"],"Resource":["arn:minio:kms:::key-?"]}`, Action(KMSCreateKeyAdminAction), "key-1", "", true},
+		{"policy variable with ?", `{"Effect":"Allow","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::${aws:username}-?"]}`, ListBucketAction, "user-1", "", true},
+		{"policy variable with ?, other user", `{"Effect":"Allow","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::${aws:username}-?"]}`, ListBucketAction, "other-1", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := ParseConfig(strings.NewReader(`{"Version":"2012-10-17","Statement":[` + tc.policy + `]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args := Args{AccountName: "user", Action: tc.action, BucketName: tc.bucket, ObjectName: tc.object, ConditionValues: map[string][]string{"username": {"user"}}}
+			if got := p.IsAllowed(args); got != tc.want {
+				t.Errorf("%s on %q/%q allowed %v, want %v", tc.action, tc.bucket, tc.object, got, tc.want)
+			}
+		})
+	}
+}
