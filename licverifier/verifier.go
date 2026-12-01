@@ -19,7 +19,6 @@
 package licverifier
 
 import (
-	"context"
 	"crypto/ecdsa"
 	"crypto/x509"
 	"encoding/pem"
@@ -27,10 +26,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/lestrrat-go/jwx/v2/jwa"
-	"github.com/lestrrat-go/jwx/v2/jwk"
-	"github.com/lestrrat-go/jwx/v2/jws"
-	"github.com/lestrrat-go/jwx/v2/jwt"
+	"github.com/lestrrat-go/jwx/v3/jwa"
+	"github.com/lestrrat-go/jwx/v3/jwk"
+	"github.com/lestrrat-go/jwx/v3/jws"
+	"github.com/lestrrat-go/jwx/v3/jwt"
 )
 
 // LicenseVerifier needs an ECDSA public key in PEM format for initialization.
@@ -103,11 +102,11 @@ func NewLicenseVerifier(pemBytes []byte) (*LicenseVerifier, error) {
 	if err != nil {
 		return nil, fmt.Errorf("Failed to parse public key: %s", err)
 	}
-	key, err := jwk.FromRaw(pbKey)
+	key, err := jwk.Import(pbKey)
 	if err != nil {
 		return nil, err
 	}
-	key.Set(jwk.AlgorithmKey, jwa.ES384)
+	key.Set(jwk.AlgorithmKey, jwa.ES384())
 	keyset := jwk.NewSet()
 	keyset.AddKey(key)
 	return &LicenseVerifier{
@@ -118,59 +117,62 @@ func NewLicenseVerifier(pemBytes []byte) (*LicenseVerifier, error) {
 // toLicenseInfo extracts LicenseInfo from claims. It returns an error if any of
 // the claim values are invalid.
 func toLicenseInfo(license string, token jwt.Token) (LicenseInfo, error) {
-	claims, err := token.AsMap(context.Background())
-	if err != nil {
-		return LicenseInfo{}, err
-	}
-	accID, ok := claims[accountID].(float64)
-	if !ok || ok && accID < 0 {
+	var accID float64
+	if err := token.Get(accountID, &accID); err != nil || accID < 0 {
 		return LicenseInfo{}, errors.New("Invalid accountId in claims")
 	}
 
 	// deployment id may not be present in older licenses.
 	// so don't fail if it's not found.
-	depUUID, _ := claims[deploymentID].(string)
+	var depUUID string
+	_ = token.Get(deploymentID, &depUUID)
 
 	// license id may not be present in older licenses.
 	// so don't fail if it's not found.
-	licID, _ := claims[licenseID].(string)
+	var licID string
+	_ = token.Get(licenseID, &licID)
 
-	orgName, ok := claims[organization].(string)
-	if !ok {
+	var orgName string
+	if err := token.Get(organization, &orgName); err != nil {
 		return LicenseInfo{}, errors.New("Invalid organization in claims")
 	}
-	storageCap, ok := claims[capacity].(float64)
-	if !ok {
+	var storageCap float64
+	if err := token.Get(capacity, &storageCap); err != nil {
 		return LicenseInfo{}, errors.New("Invalid storage capacity in claims")
 	}
-	plan, ok := claims[plan].(string)
-	if !ok {
+	var licPlan string
+	if err := token.Get(plan, &licPlan); err != nil {
 		return LicenseInfo{}, errors.New("Invalid plan in claims")
 	}
-	iAt, ok := claims[issuedAt].(time.Time)
-	if !ok {
+	var iAt time.Time
+	if err := token.Get(issuedAt, &iAt); err != nil {
 		return LicenseInfo{}, errors.New("Invalid issuedAt in claims")
 	}
 
 	// apiKey is optional as it's not present in older licenses
-	apiKey, _ := claims[apiKey].(string)
+	var licAPIKey string
+	_ = token.Get(apiKey, &licAPIKey)
 
 	// isTrial is optional as it's not present in older licenses
 	// default value = false
-	isTrial, _ := claims[trial].(bool)
+	var isTrial bool
+	_ = token.Get(trial, &isTrial)
+
+	email, _ := token.Subject()
+	expiresAt, _ := token.Expiration()
 
 	return LicenseInfo{
 		LicenseToken:    license,
 		LicenseID:       licID,
-		Email:           token.Subject(),
+		Email:           email,
 		Organization:    orgName,
 		AccountID:       int64(accID),
 		DeploymentID:    depUUID,
 		StorageCapacity: int64(storageCap),
-		Plan:            plan,
+		Plan:            licPlan,
 		IssuedAt:        iAt,
-		ExpiresAt:       token.Expiration(),
-		APIKey:          apiKey,
+		ExpiresAt:       expiresAt,
+		APIKey:          licAPIKey,
 		IsTrial:         isTrial,
 	}, nil
 }
