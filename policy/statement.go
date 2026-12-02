@@ -146,11 +146,11 @@ func (statement Statement) isAllowedFor(args *Args, resource string) bool {
 		ignoreResourceMatch := class.has(classSTS) ||
 			(class.has(classAdmin) && !class.has(classAdminResource) && !adminKMSKey)
 
-		if !ignoreResourceMatch && len(statement.Resources) > 0 && !statement.Resources.Match(resource, args.ConditionValues) {
+		if !ignoreResourceMatch && len(statement.Resources) > 0 && !matchRequestResource(statement.Resources, args, resource) {
 			return false
 		}
 
-		if !ignoreResourceMatch && len(statement.NotResources) > 0 && statement.NotResources.Match(resource, args.ConditionValues) {
+		if !ignoreResourceMatch && len(statement.NotResources) > 0 && matchRequestResource(statement.NotResources, args, resource) {
 			return false
 		}
 
@@ -158,6 +158,27 @@ func (statement Statement) isAllowedFor(args *Args, resource string) bool {
 	}
 
 	return statement.Effect.IsAllowed(check())
+}
+
+// matchRequestResource matches resource against set, and a bucket-level request
+// also against the bare bucket name. AWS names a bucket arn:aws:s3:::bucket, with
+// no trailing slash, so a pattern such as "prod-?" or "*-1" must match bucket
+// "prod-1", although neither matches the "prod-1/" form in resource. That form
+// stays because existing policies rely on "bucket/*" covering the bucket itself.
+// A pattern without a wildcard, or ending in "*", decides the same on both forms,
+// so only the others are matched twice.
+func matchRequestResource(set ResourceSet, args *Args, resource string) bool {
+	bucketLevel := args.ObjectName == "" && args.BucketName != ""
+	for r := range set {
+		if r.Match(resource, args.ConditionValues) {
+			return true
+		}
+		if bucketLevel && !strings.HasSuffix(r.Pattern, "*") && strings.ContainsAny(r.Pattern, "*?") &&
+			r.Match(args.BucketName, args.ConditionValues) {
+			return true
+		}
+	}
+	return false
 }
 
 // evaluateConditions evaluates a statement's conditions. A key carrying a
