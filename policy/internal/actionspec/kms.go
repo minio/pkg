@@ -87,7 +87,7 @@ var KMS = &Namespace{
 		{
 			Name:     "DeleteIdentity",
 			Category: CategoryIdentity,
-			Desc:     "Allow deleting a policy",
+			Desc:     "Allow deleting an identity",
 		},
 		{
 			Name:     "ListIdentities",

@@ -98,11 +98,16 @@ func TestCatalogMatchesPolicy(t *testing.T) {
 		if want[n] {
 			continue
 		}
-		if p, _, _ := strings.Cut(n, ":"); p == "kms" || p == "sts" {
-			if !policy.KMSAction(n).IsValid() && !policy.STSAction(n).IsValid() {
-				t.Errorf("%s is in the catalog but not supported", n)
+		p, _, _ := strings.Cut(n, ":")
+		switch p {
+		case "kms":
+			if policy.KMSAction(n).IsValid() {
+				continue
 			}
-			continue
+		case "sts":
+			if policy.STSAction(n).IsValid() {
+				continue
+			}
 		}
 		t.Errorf("%s is in the catalog but not supported", n)
 	}

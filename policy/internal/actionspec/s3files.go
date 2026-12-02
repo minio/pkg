@@ -44,7 +44,7 @@ var S3Files = &Namespace{
 		{
 			Name:     "SetExportAccess",
 			Category: CategoryPermissions,
-			Desc:     "Set or clear an export's access rules.\nSeparate from FilesUpdateExportAction because the access rules decide\nwhich clients may mount the export, so a grant to resize an export must\nnot also be a grant to open it to more hosts.",
+			Desc:     "Set or clear an export's access rules.\nSeparate from s3files:UpdateExport because the access rules decide\nwhich clients may mount the export, so a grant to resize an export must\nnot also be a grant to open it to more hosts.",
 		},
 		{
 			Name:     "GetExportStatus",

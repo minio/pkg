@@ -87,13 +87,13 @@ var Memory = &Namespace{
 		},
 		{
 			Name:     "CreateAgent",
-			Category: CategoryWrite,
-			Desc:     "Create an agent record. Separate from\nMemoryPutAgentAction because creating a record also mints the agent's IAM\nidentity and its derived policy, and a resource pattern cannot keep the\ntwo apart: the memory form agents/<id>/<memory> and the record form\nagents/<id> both match agents/*, so one action over that pattern would\nturn a grant to write memories into a grant to mint credentials.",
+			Category: CategoryIdentity,
+			Desc:     "Create an agent record. Separate from\nmemory:PutAgent because creating a record also mints the agent's IAM\nidentity and its derived policy, and a resource pattern cannot keep the\ntwo apart: the memory form agents/<id>/<memory> and the record form\nagents/<id> both match agents/*, so one action over that pattern would\nturn a grant to write memories into a grant to mint credentials.",
 		},
 		{
 			Name:     "UpdateAgent",
-			Category: CategoryWrite,
-			Desc:     "Modify an existing agent record. Separate from\nMemoryCreateAgentAction because an update re-derives the agent's IAM policy\nwithout minting an identity, so it is grantable to a principal that may\nedit agents but not create them.",
+			Category: CategoryPermissions,
+			Desc:     "Modify an existing agent record. Separate from\nmemory:CreateAgent because an update re-derives the agent's IAM policy\nwithout minting an identity, so it is grantable to a principal that may\nedit agents but not create them.",
 		},
 		{
 			Name:     "GetAgent",

@@ -56,7 +56,7 @@ const (
 	// KMSDescribeSelfIdentityAction - Allow getting self KMS identity
 	KMSDescribeSelfIdentityAction KMSAction = "kms:DescribeSelfIdentity"
 
-	// KMSDeleteIdentityAction - Allow deleting a policy
+	// KMSDeleteIdentityAction - Allow deleting an identity
 	KMSDeleteIdentityAction KMSAction = "kms:DeleteIdentity"
 
 	// KMSListIdentitiesAction - Allow getting list of KMS identities

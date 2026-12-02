@@ -580,6 +580,16 @@ func prose(desc string) string {
 	return strings.Join(paras, "\n\n")
 }
 
+// catalogDesc is prose with a subject: spec descriptions are written to follow
+// the Go identifier in a doc comment, but a catalog entry stands alone.
+func catalogDesc(full, desc string) string {
+	d := prose(desc)
+	if strings.HasPrefix(d, "maps to ") {
+		return full + " " + d
+	}
+	return d
+}
+
 // renderCatalogFile renders the catalog package's data. Version is a hash of
 // the rest of the rendered data, so it changes exactly when the data does.
 func renderCatalogFile(r *registry) ([]byte, error) {
@@ -621,7 +631,7 @@ func renderCatalogFile(r *registry) ([]byte, error) {
 			}
 			fmt.Fprintf(&body, "\t\t\t\t{\n\t\t\t\t\tName: %q,\n", ns.Prefix+":"+a.Name)
 			if a.Desc != "" {
-				fmt.Fprintf(&body, "\t\t\t\t\tDesc: %s,\n", strconv.Quote(prose(a.Desc)))
+				fmt.Fprintf(&body, "\t\t\t\t\tDesc: %s,\n", strconv.Quote(catalogDesc(ns.Prefix+":"+a.Name, a.Desc)))
 			}
 			fmt.Fprintf(&body, "\t\t\t\t\tCategory: %s,\n", category)
 			if keys := keyNames(a.Keys); len(keys) > 0 {

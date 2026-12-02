@@ -51,7 +51,7 @@ const (
 	MemoryPutAgentAction MemoryAction = "memory:PutAgent"
 
 	// MemoryCreateAgentAction - Create an agent record. Separate from
-	// MemoryPutAgentAction because creating a record also mints the agent's IAM
+	// memory:PutAgent because creating a record also mints the agent's IAM
 	// identity and its derived policy, and a resource pattern cannot keep the
 	// two apart: the memory form agents/<id>/<memory> and the record form
 	// agents/<id> both match agents/*, so one action over that pattern would
@@ -59,7 +59,7 @@ const (
 	MemoryCreateAgentAction MemoryAction = "memory:CreateAgent"
 
 	// MemoryUpdateAgentAction - Modify an existing agent record. Separate from
-	// MemoryCreateAgentAction because an update re-derives the agent's IAM policy
+	// memory:CreateAgent because an update re-derives the agent's IAM policy
 	// without minting an identity, so it is grantable to a principal that may
 	// edit agents but not create them.
 	MemoryUpdateAgentAction MemoryAction = "memory:UpdateAgent"

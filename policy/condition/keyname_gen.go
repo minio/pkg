@@ -27,7 +27,7 @@ const (
 	// S3AuthType - Optionally use this condition key to restrict incoming requests to use a specific authentication method.
 	S3AuthType KeyName = "s3:authType"
 
-	// S3SignatureAge - Identifies the maximum age of presgiend URL allowed
+	// S3SignatureAge - Identifies the maximum age of presigned URL allowed
 	S3SignatureAge KeyName = "s3:signatureAge"
 
 	// S3XAmzCopySource - Key representing x-amz-copy-source HTTP header applicable to PutObject API only.

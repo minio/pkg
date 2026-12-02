@@ -33,7 +33,7 @@ const (
 	FilesUpdateExportAction FilesAction = "s3files:UpdateExport"
 
 	// FilesSetExportAccessAction - Set or clear an export's access rules.
-	// Separate from FilesUpdateExportAction because the access rules decide
+	// Separate from s3files:UpdateExport because the access rules decide
 	// which clients may mount the export, so a grant to resize an export must
 	// not also be a grant to open it to more hosts.
 	FilesSetExportAccessAction FilesAction = "s3files:SetExportAccess"

@@ -37,7 +37,7 @@ var S3AuthType = &Key{
 var S3SignatureAge = &Key{
 	GoName: "S3SignatureAge",
 	Name:   "s3:signatureAge",
-	Desc:   "Identifies the maximum age of presgiend URL allowed",
+	Desc:   "Identifies the maximum age of presigned URL allowed",
 }
 
 // S3XAmzCopySource is the s3:x-amz-copy-source condition key.
