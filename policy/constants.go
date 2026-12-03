@@ -490,7 +490,6 @@ var DefaultPolicies = []struct {
 						Action(ListUserPoliciesAdminAction),
 						Action(ListServiceAccountsAdminAction),
 						Action(ListTemporaryAccountsAdminAction),
-						Action(ExportIAMAction),
 						// Replication info (read-only)
 						Action(SiteReplicationInfoAction),
 						Action(TablesReplicationInfoAction),
