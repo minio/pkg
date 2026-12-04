@@ -240,6 +240,78 @@ func TestSetRootAccessAdminAction(t *testing.T) {
 	}
 }
 
+// TestExportConfigSecretsAdminAction asserts that exporting secret config values
+// is a recognized admin action, and that the built-in policies that can export
+// config without it do not gain it implicitly.
+func TestExportConfigSecretsAdminAction(t *testing.T) {
+	if !ExportConfigSecretsAdminAction.IsValid() {
+		t.Fatal("ExportConfigSecretsAdminAction.IsValid() = false, want true: the action is missing from SupportedAdminActions")
+	}
+
+	if !AllAdminActions.Match(ExportConfigSecretsAdminAction) {
+		t.Error("admin:* does not match ExportConfigSecretsAdminAction")
+	}
+
+	// infraAdmin holds admin:ConfigUpdate but must not see secrets in the export.
+	want := map[string]bool{"consoleAdmin": true, "iamAdmin": false, "infraAdmin": false}
+	seen := map[string]bool{}
+	for _, p := range DefaultPolicies {
+		expected, checked := want[p.Name]
+		if !checked {
+			continue
+		}
+		seen[p.Name] = true
+		got := p.Definition.IsAllowed(Args{
+			AccountName: "tester",
+			Action:      Action(ExportConfigSecretsAdminAction),
+		})
+		if got != expected {
+			t.Errorf("policy %q allows admin:ExportConfigSecrets = %v, want %v", p.Name, got, expected)
+		}
+	}
+	for name := range want {
+		if !seen[name] {
+			t.Errorf("built-in policy %q not found in DefaultPolicies", name)
+		}
+	}
+}
+
+// TestConfigUpdateIdentityAdminAction asserts that writing identity and policy
+// config is a recognized admin action, and that the built-in policies that can
+// update config without it do not gain it implicitly.
+func TestConfigUpdateIdentityAdminAction(t *testing.T) {
+	if !ConfigUpdateIdentityAdminAction.IsValid() {
+		t.Fatal("ConfigUpdateIdentityAdminAction.IsValid() = false, want true: the action is missing from SupportedAdminActions")
+	}
+
+	if !AllAdminActions.Match(ConfigUpdateIdentityAdminAction) {
+		t.Error("admin:* does not match ConfigUpdateIdentityAdminAction")
+	}
+
+	// infraAdmin holds admin:ConfigUpdate but must not rewrite identity config.
+	want := map[string]bool{"consoleAdmin": true, "iamAdmin": false, "infraAdmin": false}
+	seen := map[string]bool{}
+	for _, p := range DefaultPolicies {
+		expected, checked := want[p.Name]
+		if !checked {
+			continue
+		}
+		seen[p.Name] = true
+		got := p.Definition.IsAllowed(Args{
+			AccountName: "tester",
+			Action:      Action(ConfigUpdateIdentityAdminAction),
+		})
+		if got != expected {
+			t.Errorf("policy %q allows admin:ConfigUpdateIdentity = %v, want %v", p.Name, got, expected)
+		}
+	}
+	for name := range want {
+		if !seen[name] {
+			t.Errorf("built-in policy %q not found in DefaultPolicies", name)
+		}
+	}
+}
+
 func TestDeltaSharingUseActions(t *testing.T) {
 	wildcard := Policy{
 		Version:    DefaultVersion,
