@@ -90,6 +90,15 @@ const (
 
 	// ConfigUpdateAdminAction - allow MinIO config management
 	ConfigUpdateAdminAction AdminAction = "admin:ConfigUpdate"
+	// ConfigUpdateIdentityAdminAction - allow config writes that change the
+	// identity_* and policy_* subsystems, which decide who can sign in and what
+	// each identity may do. It is required in addition to admin:ConfigUpdate.
+	// This is an AIStor extension.
+	ConfigUpdateIdentityAdminAction AdminAction = "admin:ConfigUpdateIdentity"
+	// ExportConfigSecretsAdminAction - allow the server config export to include
+	// secret values such as passwords, client secrets and tokens. This is an
+	// AIStor extension.
+	ExportConfigSecretsAdminAction AdminAction = "admin:ExportConfigSecrets"
 
 	// CreateUserAdminAction - allow creating MinIO user
 	CreateUserAdminAction AdminAction = "admin:CreateUser"
@@ -344,6 +353,8 @@ var SupportedAdminActions = map[AdminAction]struct{}{
 	ServiceStopAdminAction:           {},
 	ServiceFreezeAdminAction:         {},
 	ConfigUpdateAdminAction:          {},
+	ConfigUpdateIdentityAdminAction:  {},
+	ExportConfigSecretsAdminAction:   {},
 	CreateUserAdminAction:            {},
 	DeleteUserAdminAction:            {},
 	ListUsersAdminAction:             {},
