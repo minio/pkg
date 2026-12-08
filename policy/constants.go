@@ -314,6 +314,7 @@ var DefaultPolicies = []struct {
 						// Warehouse read
 						Action(S3TablesGetWarehouseAction),
 						Action(S3TablesGetWarehouseEncryptionAction),
+						Action(S3TablesGetWarehouseFormatVersionAction),
 						Action(S3TablesGetWarehouseMaintenanceConfigurationAction),
 						Action(S3TablesGetWarehousePolicyAction),
 						Action(S3TablesListWarehousesAction),
@@ -383,6 +384,7 @@ var DefaultPolicies = []struct {
 						// Warehouse read
 						Action(S3TablesGetWarehouseAction),
 						Action(S3TablesGetWarehouseEncryptionAction),
+						Action(S3TablesGetWarehouseFormatVersionAction),
 						Action(S3TablesGetWarehouseMaintenanceConfigurationAction),
 						Action(S3TablesGetWarehousePolicyAction),
 						Action(S3TablesListWarehousesAction),

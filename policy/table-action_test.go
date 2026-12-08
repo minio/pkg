@@ -87,3 +87,48 @@ func TestTableActionConditionKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestWarehouseFormatVersionActions(t *testing.T) {
+	for _, action := range []TableAction{
+		S3TablesPutWarehouseFormatVersionAction,
+		S3TablesGetWarehouseFormatVersionAction,
+		S3TablesDeleteWarehouseFormatVersionAction,
+	} {
+		if !action.IsValid() {
+			t.Errorf("%v must be valid", action)
+		}
+		if action.scope() != tableScopeWarehouse {
+			t.Errorf("%v: got scope %v, want warehouse", action, action.scope())
+		}
+		keySet, ok := tableActionConditionKeyMap[Action(action)]
+		if !ok {
+			t.Fatalf("%v: no condition key set registered", action)
+		}
+		if !keySet.Match(condition.S3TablesWarehouseTag.ToKey()) {
+			t.Errorf("%v: missing warehouse tag condition key", action)
+		}
+	}
+}
+
+func TestDefaultTablesPoliciesWarehouseFormatVersion(t *testing.T) {
+	for _, name := range []string{"tablesReadOnly", "tablesReadWrite"} {
+		p, ok := findDefaultPolicy(name)
+		if !ok {
+			t.Fatalf("%s default policy not found", name)
+		}
+		var actions ActionSet
+		for _, s := range p.Statements {
+			if s.Effect == Allow {
+				actions = s.Actions
+			}
+		}
+		if !actions.Contains(Action(S3TablesGetWarehouseFormatVersionAction)) {
+			t.Errorf("%s must allow %v", name, S3TablesGetWarehouseFormatVersionAction)
+		}
+		for _, a := range []TableAction{S3TablesPutWarehouseFormatVersionAction, S3TablesDeleteWarehouseFormatVersionAction} {
+			if actions.Contains(Action(a)) {
+				t.Errorf("%s must not allow %v", name, a)
+			}
+		}
+	}
+}
