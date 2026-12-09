@@ -175,6 +175,18 @@ const (
 	// S3TablesPutWarehousePolicyAction is an AIStor extension for setting warehouse policies.
 	S3TablesPutWarehousePolicyAction TableAction = "s3tables:PutWarehousePolicy"
 
+	// S3TablesPutWarehouseFormatVersionAction is an AIStor extension for setting
+	// the Iceberg format versions a warehouse allows and the default for new tables.
+	S3TablesPutWarehouseFormatVersionAction TableAction = "s3tables:PutWarehouseFormatVersion"
+
+	// S3TablesGetWarehouseFormatVersionAction is an AIStor extension for
+	// retrieving a warehouse's Iceberg format version configuration.
+	S3TablesGetWarehouseFormatVersionAction TableAction = "s3tables:GetWarehouseFormatVersion"
+
+	// S3TablesDeleteWarehouseFormatVersionAction is an AIStor extension for
+	// removing a warehouse's Iceberg format version configuration.
+	S3TablesDeleteWarehouseFormatVersionAction TableAction = "s3tables:DeleteWarehouseFormatVersion"
+
 	// S3TablesPutTableBucketPolicyAction maps to the AWS `PutTableBucketPolicy` S3 Tables action.
 	// Prefer using S3TablesPutWarehousePolicyAction instead.
 	S3TablesPutTableBucketPolicyAction TableAction = "s3tables:PutTableBucketPolicy"
@@ -319,6 +331,9 @@ var SupportedTableActions = map[TableAction]struct{}{
 	S3TablesPutWarehouseEncryptionAction:                 {},
 	S3TablesPutWarehouseMaintenanceConfigurationAction:   {},
 	S3TablesPutWarehousePolicyAction:                     {},
+	S3TablesPutWarehouseFormatVersionAction:              {},
+	S3TablesGetWarehouseFormatVersionAction:              {},
+	S3TablesDeleteWarehouseFormatVersionAction:           {},
 	S3TablesGetConfigAction:                              {},
 	S3TablesTableMetricsAction:                           {},
 	S3TablesUpdateTableAction:                            {},
@@ -472,6 +487,9 @@ func createTableActionConditionKeyMap() map[Action]condition.KeySet {
 	tableActionConditionKeyMap[Action(S3TablesPutWarehouseEncryptionAction)] = withWarehouseCommon(s3TablesKMSKeyKey, s3TablesSSEAlgorithmKey)
 	tableActionConditionKeyMap[Action(S3TablesPutWarehouseMaintenanceConfigurationAction)] = withWarehouseCommon()
 	tableActionConditionKeyMap[Action(S3TablesPutWarehousePolicyAction)] = withWarehouseCommon()
+	tableActionConditionKeyMap[Action(S3TablesPutWarehouseFormatVersionAction)] = withWarehouseCommon()
+	tableActionConditionKeyMap[Action(S3TablesGetWarehouseFormatVersionAction)] = withWarehouseCommon()
+	tableActionConditionKeyMap[Action(S3TablesDeleteWarehouseFormatVersionAction)] = withWarehouseCommon()
 	tableActionConditionKeyMap[Action(S3TablesGetConfigAction)] = withWarehouseCommon()
 	tableActionConditionKeyMap[Action(S3TablesTableMetricsAction)] = withTableCommon()
 	tableActionConditionKeyMap[Action(S3TablesUpdateTableAction)] = withTableCommon()
@@ -558,6 +576,10 @@ var tableActionScopes = map[TableAction]tableActionScope{
 	S3TablesPutTableBucketPolicyAction:    tableScopeWarehouse,
 	S3TablesGetTableBucketPolicyAction:    tableScopeWarehouse,
 	S3TablesDeleteTableBucketPolicyAction: tableScopeWarehouse,
+
+	S3TablesPutWarehouseFormatVersionAction:    tableScopeWarehouse,
+	S3TablesGetWarehouseFormatVersionAction:    tableScopeWarehouse,
+	S3TablesDeleteWarehouseFormatVersionAction: tableScopeWarehouse,
 
 	S3TablesCreateNamespaceAction:           tableScopeWarehouse,
 	S3TablesDeleteNamespaceAction:           tableScopeWarehouse,
