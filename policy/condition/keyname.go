@@ -256,6 +256,10 @@ const (
 	// request, set when the session was assumed and fixed for its lifetime.
 	AWSSourceIdentity KeyName = "aws:SourceIdentity"
 
+	// AWSTokenIssueTime - the time the STS session that signed the request was
+	// issued, absent on long-term credentials.
+	AWSTokenIssueTime KeyName = "aws:TokenIssueTime"
+
 	// AWSRequestTag filters a tagging request by the value it sets for one
 	// tag key, as in aws:RequestTag/<key>.
 	AWSRequestTag KeyName = "aws:RequestTag"
@@ -426,6 +430,7 @@ var AllSupportedKeys = []KeyName{
 	AWSUsername,
 	AWSGroups,
 	AWSSourceIdentity,
+	AWSTokenIssueTime,
 	AWSRequestTag,
 	AWSTagKeys,
 	AWSResourceTag,
@@ -483,6 +488,7 @@ var CommonKeys = append([]KeyName{
 	AWSUsername,
 	AWSGroups,
 	AWSSourceIdentity,
+	AWSTokenIssueTime,
 	LDAPUser,
 	LDAPUsername,
 	LDAPGroups,
@@ -512,6 +518,7 @@ var CommonAdminKeys = append([]KeyName{
 	AWSUsername,
 	AWSGroups,
 	AWSSourceIdentity,
+	AWSTokenIssueTime,
 	LDAPUser,
 	LDAPUsername,
 	LDAPGroups,
@@ -537,6 +544,7 @@ var AllSupportedSTSKeys = []KeyName{
 	STSDurationSeconds,
 	STSSourceIdentity,
 	AWSSourceIdentity,
+	AWSTokenIssueTime,
 	LDAPUser,
 	AWSUserID,
 	AWSGroups,
