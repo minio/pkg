@@ -132,3 +132,73 @@ func TestDefaultTablesPoliciesWarehouseFormatVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestViewSecurityActions(t *testing.T) {
+	viewKeys := []condition.Key{
+		condition.S3TablesWarehouseTag.ToKey(),
+		condition.S3TablesNamespace.ToKey(),
+		condition.S3TablesViewName.ToKey(),
+	}
+	for action, want := range map[TableAction][]condition.Key{
+		S3TablesGetViewDataAction:      viewKeys,
+		S3TablesSetViewSecurityAction:  viewKeys,
+		S3TablesResolveViewChainAction: viewKeys[:2],
+	} {
+		if !action.IsValid() {
+			t.Errorf("%v must be valid", action)
+		}
+		if action.scope() != tableScopeWarehouse {
+			t.Errorf("%v: got scope %v, want warehouse", action, action.scope())
+		}
+		keySet, ok := tableActionConditionKeyMap[Action(action)]
+		if !ok {
+			t.Fatalf("%v: no condition key set registered", action)
+		}
+		for _, k := range want {
+			if !keySet.Match(k) {
+				t.Errorf("%v: missing condition key %v", action, k)
+			}
+		}
+	}
+	if tableActionConditionKeyMap[Action(S3TablesResolveViewChainAction)].Match(condition.S3TablesViewName.ToKey()) {
+		t.Errorf("%v is about the caller, not a view, and must not take s3tables:viewName", S3TablesResolveViewChainAction)
+	}
+}
+
+func TestViewSecurityActionsWildcards(t *testing.T) {
+	getAll := Action("s3tables:Get*")
+	if !getAll.Match(Action(S3TablesGetViewDataAction)) {
+		t.Errorf("s3tables:Get* must grant %v", S3TablesGetViewDataAction)
+	}
+	for _, a := range []TableAction{S3TablesSetViewSecurityAction, S3TablesResolveViewChainAction} {
+		if getAll.Match(Action(a)) {
+			t.Errorf("s3tables:Get* must not grant %v", a)
+		}
+		if !Action(AllS3TablesActions).Match(Action(a)) {
+			t.Errorf("s3tables:* must grant %v", a)
+		}
+	}
+}
+
+func TestDefaultTablesPoliciesViewSecurity(t *testing.T) {
+	for _, name := range []string{"tablesReadOnly", "tablesReadWrite"} {
+		p, ok := findDefaultPolicy(name)
+		if !ok {
+			t.Fatalf("%s default policy not found", name)
+		}
+		var actions ActionSet
+		for _, s := range p.Statements {
+			if s.Effect == Allow {
+				actions = s.Actions
+			}
+		}
+		if !actions.Contains(Action(S3TablesGetViewDataAction)) {
+			t.Errorf("%s must allow %v", name, S3TablesGetViewDataAction)
+		}
+		for _, a := range []TableAction{S3TablesSetViewSecurityAction, S3TablesResolveViewChainAction} {
+			if actions.Contains(Action(a)) {
+				t.Errorf("%s must not allow %v", name, a)
+			}
+		}
+	}
+}

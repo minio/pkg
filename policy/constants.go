@@ -342,6 +342,7 @@ var DefaultPolicies = []struct {
 						Action(S3TablesRegisterTableAction),
 						// Views full CRUD
 						Action(S3TablesGetViewAction),
+						Action(S3TablesGetViewDataAction),
 						Action(S3TablesListViewsAction),
 						Action(S3TablesCreateViewAction),
 						Action(S3TablesUpdateViewAction),
@@ -404,6 +405,7 @@ var DefaultPolicies = []struct {
 						Action(S3TablesGetTablePolicyAction),
 						// View read
 						Action(S3TablesGetViewAction),
+						Action(S3TablesGetViewDataAction),
 						Action(S3TablesListViewsAction),
 						// Function read
 						Action(S3TablesGetFunctionAction),
