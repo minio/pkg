@@ -221,6 +221,20 @@ const (
 	// S3TablesRegisterViewAction is an AIStor extension for registering Iceberg views.
 	S3TablesRegisterViewAction TableAction = "s3tables:RegisterView"
 
+	// S3TablesGetViewDataAction is an AIStor extension for reading the data a
+	// DEFINER view exposes with its owner's rights. GetView alone grants only
+	// the view's definition.
+	S3TablesGetViewDataAction TableAction = "s3tables:GetViewData"
+
+	// S3TablesSetViewSecurityAction is an AIStor extension for switching a
+	// view between INVOKER and DEFINER security.
+	S3TablesSetViewSecurityAction TableAction = "s3tables:SetViewSecurity"
+
+	// S3TablesResolveViewChainAction is an AIStor extension that marks a
+	// caller as a trusted query engine, whose referenced-by view chains the
+	// catalog honors. Grant it only to engine identities.
+	S3TablesResolveViewChainAction TableAction = "s3tables:ResolveViewChain"
+
 	// S3TablesCreateFunctionAction is an AIStor extension for creating Iceberg functions (SQL UDFs).
 	S3TablesCreateFunctionAction TableAction = "s3tables:CreateFunction"
 
@@ -344,6 +358,9 @@ var SupportedTableActions = map[TableAction]struct{}{
 	S3TablesUpdateViewAction:                             {},
 	S3TablesListViewsAction:                              {},
 	S3TablesRegisterViewAction:                           {},
+	S3TablesGetViewDataAction:                            {},
+	S3TablesSetViewSecurityAction:                        {},
+	S3TablesResolveViewChainAction:                       {},
 	S3TablesCreateFunctionAction:                         {},
 	S3TablesDeleteFunctionAction:                         {},
 	S3TablesGetFunctionAction:                            {},
@@ -500,6 +517,9 @@ func createTableActionConditionKeyMap() map[Action]condition.KeySet {
 	tableActionConditionKeyMap[Action(S3TablesUpdateViewAction)] = withViewCommon()
 	tableActionConditionKeyMap[Action(S3TablesRegisterViewAction)] = withViewCommon(s3TablesRegisterLocationKey)
 	tableActionConditionKeyMap[Action(S3TablesListViewsAction)] = withWarehouseCommon(s3TablesNamespaceKey)
+	tableActionConditionKeyMap[Action(S3TablesGetViewDataAction)] = withViewCommon()
+	tableActionConditionKeyMap[Action(S3TablesSetViewSecurityAction)] = withViewCommon()
+	tableActionConditionKeyMap[Action(S3TablesResolveViewChainAction)] = withWarehouseCommon(s3TablesNamespaceKey)
 	tableActionConditionKeyMap[Action(S3TablesCreateFunctionAction)] = withWarehouseCommon(s3TablesNamespaceKey, s3TablesFunctionNameKey)
 	tableActionConditionKeyMap[Action(S3TablesDeleteFunctionAction)] = withFunctionCommon()
 	tableActionConditionKeyMap[Action(S3TablesGetFunctionAction)] = withFunctionCommon()
@@ -597,6 +617,10 @@ var tableActionScopes = map[TableAction]tableActionScope{
 	S3TablesUpdateViewAction:   tableScopeWarehouse,
 	S3TablesListViewsAction:    tableScopeWarehouse,
 	S3TablesRegisterViewAction: tableScopeWarehouse,
+
+	S3TablesGetViewDataAction:      tableScopeWarehouse,
+	S3TablesSetViewSecurityAction:  tableScopeWarehouse,
+	S3TablesResolveViewChainAction: tableScopeWarehouse,
 
 	S3TablesCreateFunctionAction:   tableScopeWarehouse,
 	S3TablesDeleteFunctionAction:   tableScopeWarehouse,
