@@ -24,3 +24,11 @@ func TestWildcardActionAllowsConditionKeys(t *testing.T) {
 		})
 	}
 }
+
+func TestWildcardActionRejectsForeignConditionKeys(t *testing.T) {
+	p := `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["admin:Server*"],` +
+		`"Resource":["arn:aws:s3:::b/*"],"Condition":{"StringEquals":{"s3:LocationConstraint":"x"}}}]}`
+	if _, err := ParseConfig(strings.NewReader(p)); err == nil {
+		t.Fatal("expected s3:LocationConstraint to be rejected on admin:Server*")
+	}
+}

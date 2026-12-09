@@ -847,7 +847,10 @@ func actionKeys(action Action, namespace map[Action]condition.KeySet) condition.
 	if !strings.ContainsAny(string(action), "*?") {
 		return condition.NewKeySet()
 	}
-	keys := IAMActionConditionKeyMap.Lookup(action)
+	keys := condition.NewKeySet()
+	if action.IsValid() {
+		keys = IAMActionConditionKeyMap.Lookup(action)
+	}
 	for _, m := range []map[Action]condition.KeySet{
 		stsActionConditionKeyMap, tableActionConditionKeyMap, VectorsActionConditionKeyMap,
 		MemoryActionConditionKeyMap, FilesActionConditionKeyMap, adminActionConditionKeyMap,
