@@ -427,7 +427,7 @@ func (statement Statement) isValid() error {
 		}
 		for action := range statement.Actions {
 			keys := statement.Conditions.Keys()
-			keyDiff := keys.Difference(stsActionConditionKeyMap[action])
+			keyDiff := keys.Difference(actionKeys(action, stsActionConditionKeyMap))
 			if !keyDiff.IsEmpty() {
 				return Errorf("unsupported condition keys '%v' used for action '%v'", keyDiff, action)
 			}
@@ -454,7 +454,7 @@ func (statement Statement) isValid() error {
 		}
 		for action := range statement.Actions {
 			keys := statement.Conditions.Keys()
-			keyDiff := keys.Difference(tableActionConditionKeyMap[action])
+			keyDiff := keys.Difference(actionKeys(action, tableActionConditionKeyMap))
 			if !keyDiff.IsEmpty() {
 				return Errorf("unsupported condition keys '%v' used for action '%v'", keyDiff, action)
 			}
@@ -494,7 +494,7 @@ func (statement Statement) isValid() error {
 		}
 		for action := range statement.Actions {
 			keys := statement.Conditions.Keys()
-			keyDiff := keys.Difference(VectorsActionConditionKeyMap[action])
+			keyDiff := keys.Difference(actionKeys(action, VectorsActionConditionKeyMap))
 			if !keyDiff.IsEmpty() {
 				return Errorf("unsupported condition keys '%v' used for action '%v'", keyDiff, action)
 			}
@@ -534,7 +534,7 @@ func (statement Statement) isValid() error {
 		}
 		for action := range statement.Actions {
 			keys := statement.Conditions.Keys()
-			keyDiff := keys.Difference(MemoryActionConditionKeyMap[action])
+			keyDiff := keys.Difference(actionKeys(action, MemoryActionConditionKeyMap))
 			if !keyDiff.IsEmpty() {
 				return Errorf("unsupported condition keys '%v' used for action '%v'", keyDiff, action)
 			}
@@ -574,7 +574,7 @@ func (statement Statement) isValid() error {
 		}
 		for action := range statement.Actions {
 			keys := statement.Conditions.Keys()
-			keyDiff := keys.Difference(FilesActionConditionKeyMap[action])
+			keyDiff := keys.Difference(actionKeys(action, FilesActionConditionKeyMap))
 			if !keyDiff.IsEmpty() {
 				return Errorf("unsupported condition keys '%v' used for action '%v'", keyDiff, action)
 			}
@@ -690,7 +690,7 @@ func (statement Statement) validateAdmin(strict bool) error {
 	}
 	for action := range statement.Actions {
 		keys := statement.Conditions.Keys()
-		keyDiff := keys.Difference(adminActionConditionKeyMap[action])
+		keyDiff := keys.Difference(actionKeys(action, adminActionConditionKeyMap))
 		if !keyDiff.IsEmpty() {
 			return Errorf("unsupported condition keys '%v' used for action '%v'", keyDiff, action)
 		}
@@ -835,4 +835,28 @@ func (statement Statement) hash(seed uint64) [16]byte {
 		xorTo(&h, xxh3.HashString128Seed(cond.String(), seed+8))
 	}
 	return h.Bytes()
+}
+
+// actionKeys returns the condition keys a namespace's map allows for action. A
+// wildcard action such as "*" has no entry of its own and spans namespaces, so
+// it allows every key of every action it matches.
+func actionKeys(action Action, namespace map[Action]condition.KeySet) condition.KeySet {
+	if keys, ok := namespace[action]; ok {
+		return keys
+	}
+	if !strings.ContainsAny(string(action), "*?") {
+		return condition.NewKeySet()
+	}
+	keys := IAMActionConditionKeyMap.Lookup(action)
+	for _, m := range []map[Action]condition.KeySet{
+		stsActionConditionKeyMap, tableActionConditionKeyMap, VectorsActionConditionKeyMap,
+		MemoryActionConditionKeyMap, FilesActionConditionKeyMap, adminActionConditionKeyMap,
+	} {
+		for act, ks := range m {
+			if action.Match(act) {
+				keys.Merge(ks)
+			}
+		}
+	}
+	return keys
 }
