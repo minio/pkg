@@ -70,11 +70,19 @@ func createSTSActionConditionKeyMap() map[Action]condition.KeySet {
 		allSupportedSTSKeys = append(allSupportedSTSKeys, keyName.ToKey())
 	}
 
+	// AssumeRoleWithWebIdentity can also be conditioned on the claims of the
+	// identity token being exchanged, and sts:* allows every key of the
+	// actions it covers.
+	webIdentitySTSKeys := append([]condition.Key{}, allSupportedSTSKeys...)
+	for _, keyName := range condition.JWTKeys {
+		webIdentitySTSKeys = append(webIdentitySTSKeys, keyName.ToKey())
+	}
+
 	return ActionConditionKeyMap{
-		Action(AllSTSActions):                         condition.NewKeySet(allSupportedSTSKeys...),
+		Action(AllSTSActions):                         condition.NewKeySet(webIdentitySTSKeys...),
 		Action(AssumeRoleAction):                      condition.NewKeySet(allSupportedSTSKeys...),
 		Action(AssumeRoleLDAPIdentityAction):          condition.NewKeySet(allSupportedSTSKeys...),
-		Action(AssumeRoleWithWebIdentityAction):       condition.NewKeySet(allSupportedSTSKeys...),
+		Action(AssumeRoleWithWebIdentityAction):       condition.NewKeySet(webIdentitySTSKeys...),
 		Action(AssumeRoleWithCustomTokenAction):       condition.NewKeySet(allSupportedSTSKeys...),
 		Action(AssumeRoleWithClientGrantsAction):      condition.NewKeySet(allSupportedSTSKeys...),
 		Action(AssumeRoleWithClientCertificateAction): condition.NewKeySet(allSupportedSTSKeys...),
