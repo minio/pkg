@@ -63,6 +63,13 @@ func kmsKeyName(keyID string) string {
 	return strings.TrimPrefix(keyID, kmsKeyARNPrefix)
 }
 
+// isObjectLockEnumKey reports whether k holds an Object Lock mode or legal hold
+// status. The server reads these in any case, so a condition holds for a mode
+// or a status and not for one way of writing it.
+func isObjectLockEnumKey(k Key) bool {
+	return k.Is(S3ObjectLockMode) || k.Is(S3ObjectLockLegalHold)
+}
+
 func (f stringFunc) eval(values map[string][]string) bool {
 	rvalues := set.CreateStringSet(getValuesByKey(values, f.k)...)
 	fvalues := f.values.ApplyFunc(substitute(values))
@@ -74,6 +81,10 @@ func (f stringFunc) eval(values map[string][]string) bool {
 		}
 		rvalues = rvalues.ApplyFunc(kmsKeyName)
 		fvalues = fvalues.ApplyFunc(kmsKeyName)
+	}
+	if isObjectLockEnumKey(f.k) {
+		rvalues = rvalues.ApplyFunc(strings.ToUpper)
+		fvalues = fvalues.ApplyFunc(strings.ToUpper)
 	}
 	if f.ignoreCase {
 		rvalues = rvalues.ApplyFunc(strings.ToLower)
@@ -159,9 +170,16 @@ func (f stringLikeFunc) eval(values map[string][]string) bool {
 	if kmsKeyID {
 		fvalues = fvalues.ApplyFunc(kmsKeyName)
 	}
+	lockEnum := isObjectLockEnumKey(f.k)
+	if lockEnum {
+		fvalues = fvalues.ApplyFunc(strings.ToUpper)
+	}
 	for _, v := range rvalues {
 		if kmsKeyID {
 			v = kmsKeyName(v)
+		}
+		if lockEnum {
+			v = strings.ToUpper(v)
 		}
 		matched := !fvalues.FuncMatch(wildcard.MatchEscaped, v).IsEmpty()
 		if f.n.qualifier == forAllValues {
