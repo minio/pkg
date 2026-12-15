@@ -232,7 +232,9 @@ const (
 
 	// S3TablesResolveViewChainAction is an AIStor extension that marks a
 	// caller as a trusted query engine, whose referenced-by view chains the
-	// catalog honors. Grant it only to engine identities.
+	// catalog honors. Grant it only to engine identities. An Allow statement
+	// grants it only by naming it exactly; s3tables:*, * and other wildcards
+	// do not.
 	S3TablesResolveViewChainAction TableAction = "s3tables:ResolveViewChain"
 
 	// S3TablesCreateFunctionAction is an AIStor extension for creating Iceberg functions (SQL UDFs).

@@ -174,8 +174,65 @@ func TestViewSecurityActionsWildcards(t *testing.T) {
 		if getAll.Match(Action(a)) {
 			t.Errorf("s3tables:Get* must not grant %v", a)
 		}
-		if !Action(AllS3TablesActions).Match(Action(a)) {
-			t.Errorf("s3tables:* must grant %v", a)
+	}
+}
+
+func TestResolveViewChainGrantedOnlyByName(t *testing.T) {
+	res, err := ParseResource("arn:aws:s3tables:::bucket/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	allow := func(actions ...Action) Statement {
+		return Statement{Effect: Allow, Actions: NewActionSet(actions...), Resources: NewResourceSet(res)}
+	}
+	notAction := allow()
+	notAction.NotActions = NewActionSet(Action("s3:*"))
+	deny := allow(Action(AllS3TablesActions))
+	deny.Effect = Deny
+	resolve := Action(S3TablesResolveViewChainAction)
+
+	args := Args{AccountName: "engine", Action: resolve, BucketName: "bucket", ObjectName: "wh"}
+	for _, tc := range []struct {
+		name       string
+		statements []Statement
+		want       bool
+	}{
+		{"named", []Statement{allow(resolve)}, true},
+		{"named next to a wildcard", []Statement{allow(Action(AllS3TablesActions), resolve)}, true},
+		{"s3tables:*", []Statement{allow(Action(AllS3TablesActions))}, false},
+		{"*", []Statement{allow(Action("*"))}, false},
+		{"prefix wildcard", []Statement{allow(Action("s3tables:Resolve*"))}, false},
+		{"NotAction", []Statement{notAction}, false},
+		{"wildcard Deny", []Statement{allow(resolve), deny}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := Policy{Version: DefaultVersion, Statements: tc.statements}
+			if got := p.IsAllowed(args); got != tc.want {
+				t.Errorf("IsAllowed = %v, want %v", got, tc.want)
+			}
+			bp := BucketPolicy{Version: DefaultVersion}
+			for _, s := range tc.statements {
+				bp.Statements = append(bp.Statements, BPStatement{
+					Effect: s.Effect, Principal: NewPrincipal("*"), Actions: s.Actions, NotActions: s.NotActions, Resources: s.Resources,
+				})
+			}
+			bpArgs := BucketPolicyArgs{AccountName: args.AccountName, Action: args.Action, BucketName: args.BucketName, ObjectName: args.ObjectName}
+			if got := bp.IsAllowed(bpArgs); got != tc.want {
+				t.Errorf("bucket policy IsAllowed = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDefaultPoliciesDoNotGrantResolveViewChain(t *testing.T) {
+	args := Args{AccountName: "admin", Action: Action(S3TablesResolveViewChainAction), BucketName: "bucket", ObjectName: "wh"}
+	for _, name := range []string{"tablesAdmin", "consoleAdmin", "tablesReadWrite", "tablesReadOnly"} {
+		p, ok := findDefaultPolicy(name)
+		if !ok {
+			t.Fatalf("%s default policy not found", name)
+		}
+		if p.IsAllowed(args) {
+			t.Errorf("%s must not grant %v through a wildcard", name, S3TablesResolveViewChainAction)
 		}
 	}
 }
