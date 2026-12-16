@@ -1080,6 +1080,27 @@ func TestStringFuncObjectLockEnumCase(t *testing.T) {
 		}
 	}
 
+	// The server upper-cases these values, so complıance (dotless ı) is stored as
+	// COMPLIANCE. Lower-casing would not match it and would let it pass a Deny.
+	mode := S3ObjectLockMode.ToKey()
+	for _, tc := range []struct {
+		name    string
+		newFunc func(qualifier string, key Key, values ...string) (Function, error)
+		want    bool
+	}{
+		{stringEquals, NewStringEqualsFunc, true},
+		{stringEqualsIgnoreCase, NewStringEqualsIgnoreCaseFunc, true},
+		{stringNotEquals, NewStringNotEqualsFunc, false},
+	} {
+		f, err := tc.newFunc("", mode, "COMPLIANCE")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.evaluate(map[string][]string{mode.Name(): {"complıance"}}); got != tc.want {
+			t.Errorf("%v: condition COMPLIANCE, request complıance: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+
 	// A wildcard pattern matches in any case too.
 	f, err := NewStringLikeFunc("", S3ObjectLockMode.ToKey(), "gov*")
 	if err != nil {

@@ -65,7 +65,8 @@ func kmsKeyName(keyID string) string {
 
 // isObjectLockEnumKey reports whether k holds an Object Lock mode or legal hold
 // status. The server reads these in any case, so a condition holds for a mode
-// or a status and not for one way of writing it.
+// or a status and not for one way of writing it. Both sides are upper-cased, as
+// the server parses them; lower-casing disagrees for non-ASCII letters.
 func isObjectLockEnumKey(k Key) bool {
 	return k.Is(S3ObjectLockMode) || k.Is(S3ObjectLockLegalHold)
 }
