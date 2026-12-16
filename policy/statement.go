@@ -87,6 +87,9 @@ func (statement Statement) isAllowedFor(args *Args, resource string) bool {
 			statement.NotActions.Match(args.Action) {
 			return false
 		}
+		if statement.Effect == Allow && !statement.Actions.allowsNamedOnly(args.Action) {
+			return false
+		}
 
 		class := statement.classify()
 		// A wildcard such as admin:* also names other admin actions, which a

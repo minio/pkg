@@ -121,6 +121,18 @@ func (actionSet ActionSet) matchesNamed(action Action) bool {
 	return false
 }
 
+// namedOnlyActions are the actions an Allow statement grants only by naming
+// them exactly. A wildcard or NotAction that covers one does not grant it, so
+// a broad policy never confers it, while a Deny still matches it by wildcard.
+var namedOnlyActions = NewActionSet(Action(S3TablesResolveViewChainAction))
+
+// allowsNamedOnly reports whether an Allow statement with these actions may
+// grant action: always for an ordinary action, and for one in
+// namedOnlyActions only when the set names it exactly.
+func (actionSet ActionSet) allowsNamedOnly(action Action) bool {
+	return !namedOnlyActions.Contains(action) || actionSet.Contains(action)
+}
+
 // Equals - checks whether given action set is equal to current action set or not.
 func (actionSet ActionSet) Equals(sactionSet ActionSet) bool {
 	// If length of set is not equal to length of given set, the

@@ -383,6 +383,7 @@ func TestResourcePolicyDecide(t *testing.T) {
 		{"named principal Allow grants nothing", namedPrincipal, rpTableArgs(Action(S3TablesGetTableAction), alice), NoDecision},
 		{"named principal Deny applies to everyone", namedPrincipal, rpTableArgs(Action(S3TablesGetTableDataAction), alice), DenyDecision},
 		{"Allow without Action grants nothing", noAction, rpTableArgs(Action(S3TablesGetTableAction), nil), NoDecision},
+		{"s3tables:* does not grant ResolveViewChain", everything, rpWarehouseArgs(Action(S3TablesResolveViewChainAction)), NoDecision},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := tc.policy.Decide(tc.args); got != tc.want {
