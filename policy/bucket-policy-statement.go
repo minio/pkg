@@ -46,6 +46,9 @@ func (statement BPStatement) IsAllowed(args BucketPolicyArgs) bool {
 			statement.NotActions.Match(args.Action) {
 			return false
 		}
+		if statement.Effect == Allow && !statement.Actions.allowsNamedOnly(args.Action) {
+			return false
+		}
 
 		resource := args.BucketName
 		if args.ObjectName != "" {
