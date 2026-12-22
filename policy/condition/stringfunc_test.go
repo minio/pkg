@@ -20,6 +20,7 @@ package condition
 import (
 	"encoding/base64"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/minio/minio-go/v7/pkg/set"
@@ -1018,6 +1019,112 @@ func TestStringFuncKMSKeyIDSpellingLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[Key]ValueSet{kmsKey: NewValueSet(NewStringValue(arn("mykey")))}
+	if got := f.toMap(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("toMap: got %v, want %v", got, want)
+	}
+}
+
+// A condition on an Object Lock mode or legal hold status holds for the value,
+// whichever case the policy and the request write it in, as the server reads
+// both in any case.
+func TestStringFuncObjectLockEnumCase(t *testing.T) {
+	b64 := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+	spellings := func(v string) []string {
+		return []string{v, strings.ToLower(v), strings.ToUpper(v[:1]) + strings.ToLower(v[1:])}
+	}
+
+	testCases := []struct {
+		key   Key
+		value string
+		other string
+	}{
+		{S3ObjectLockMode.ToKey(), "COMPLIANCE", "GOVERNANCE"},
+		{S3ObjectLockLegalHold.ToKey(), "OFF", "ON"},
+	}
+
+	for _, tc := range testCases {
+		key := tc.key
+		operators := []struct {
+			name    string
+			negated bool
+			newFunc func(qualifier, value string) (Function, error)
+		}{
+			{stringEquals, false, func(q, v string) (Function, error) { return NewStringEqualsFunc(q, key, v) }},
+			{stringNotEquals, true, func(q, v string) (Function, error) { return NewStringNotEqualsFunc(q, key, v) }},
+			{stringEqualsIgnoreCase, false, func(q, v string) (Function, error) { return NewStringEqualsIgnoreCaseFunc(q, key, v) }},
+			{stringNotEqualsIgnoreCase, true, func(q, v string) (Function, error) { return NewStringNotEqualsIgnoreCaseFunc(q, key, v) }},
+			{stringLike, false, func(q, v string) (Function, error) { return NewStringLikeFunc(q, key, v) }},
+			{stringNotLike, true, func(q, v string) (Function, error) { return NewStringNotLikeFunc(q, key, v) }},
+			{binaryEquals, false, func(q, v string) (Function, error) { return NewBinaryEqualsFunc(q, key, b64(v)) }},
+		}
+
+		for _, op := range operators {
+			for _, qualifier := range []string{"", forAnyValue, forAllValues} {
+				for _, requested := range []string{tc.value, tc.other} {
+					same := requested == tc.value
+					for _, condValue := range spellings(tc.value) {
+						for _, reqValue := range spellings(requested) {
+							f, err := op.newFunc(qualifier, condValue)
+							if err != nil {
+								t.Fatalf("%v: %v", op.name, err)
+							}
+							got := f.evaluate(map[string][]string{key.Name(): {reqValue}})
+							if want := same != op.negated; got != want {
+								t.Errorf("%v %v %v: condition %q, request %q: got %v, want %v",
+									key, qualifier, op.name, condValue, reqValue, got, want)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// The server upper-cases these values, so complıance (dotless ı) is stored as
+	// COMPLIANCE. Lower-casing would not match it and would let it pass a Deny.
+	mode := S3ObjectLockMode.ToKey()
+	for _, tc := range []struct {
+		name    string
+		newFunc func(qualifier string, key Key, values ...string) (Function, error)
+		want    bool
+	}{
+		{stringEquals, NewStringEqualsFunc, true},
+		{stringEqualsIgnoreCase, NewStringEqualsIgnoreCaseFunc, true},
+		{stringNotEquals, NewStringNotEqualsFunc, false},
+	} {
+		f, err := tc.newFunc("", mode, "COMPLIANCE")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.evaluate(map[string][]string{mode.Name(): {"complıance"}}); got != tc.want {
+			t.Errorf("%v: condition COMPLIANCE, request complıance: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+
+	// A wildcard pattern matches in any case too.
+	f, err := NewStringLikeFunc("", S3ObjectLockMode.ToKey(), "gov*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.evaluate(map[string][]string{S3ObjectLockMode.ToKey().Name(): {"GOVERNANCE"}}) {
+		t.Fatal(`condition "gov*" did not match request "GOVERNANCE"`)
+	}
+
+	// Other keys stay case-sensitive.
+	f, err = NewStringEqualsFunc("", S3Prefix.ToKey(), "off")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.evaluate(map[string][]string{S3Prefix.ToKey().Name(): {"OFF"}}) {
+		t.Fatal(`condition "off" on s3:prefix matched request "OFF"`)
+	}
+
+	// The policy document keeps the spelling its author wrote.
+	f, err = NewStringEqualsFunc("", S3ObjectLockLegalHold.ToKey(), "off")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[Key]ValueSet{S3ObjectLockLegalHold.ToKey(): NewValueSet(NewStringValue("off"))}
 	if got := f.toMap(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("toMap: got %v, want %v", got, want)
 	}
