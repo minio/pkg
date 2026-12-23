@@ -22,6 +22,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/minio/pkg/v3/policy/condition"
 )
 
 const (
@@ -100,6 +102,9 @@ func TestParseTrustPolicyForWrite(t *testing.T) {
 		{name: "extra Action", doc: trustDoc(allow(federated, `[`+trustAction+`,"sts:AssumeRole"]`)), wantErr: "Action of a trust policy"},
 		{name: "empty Condition", doc: withCondition(`{}`), wantErr: "condition must not be empty"},
 		{name: "null Condition", doc: withCondition(`null`), wantErr: "condition must not be empty"},
+		{name: "operator without a key", doc: withCondition(`{"StringEquals":{}}`), wantErr: "'StringEquals' names no key"},
+		{name: "null operator", doc: withCondition(`{"ForAllValues:StringEquals":null}`), wantErr: "names no key"},
+		{name: "operator without a key beside another", doc: withCondition(`{"StringEquals":{"jwt:sub":"a"},"IpAddress":{}}`), wantErr: "'IpAddress' names no key"},
 		{name: "claim key without a name", doc: withKey("jwt:"), wantErr: "invalid condition key"},
 		{name: "claim key with a slash", doc: withKey("jwt:a/b"), wantErr: "invalid condition key"},
 		{name: "known claim key with a slash", doc: withKey("jwt:groups/"), wantErr: "invalid condition key"},
@@ -168,6 +173,28 @@ func TestTrustPolicyIsAllowed(t *testing.T) {
 		{"duration within the limit", trustDoc(duration), trustOkta, map[string][]string{"DurationSeconds": {"3600"}}, true},
 		{"duration above the limit", trustDoc(duration), trustOkta, map[string][]string{"DurationSeconds": {"3601"}}, false},
 		{"duration absent", trustDoc(duration), trustOkta, nil, false},
+		{"duration header spelling", trustDoc(duration), trustOkta, map[string][]string{"Durationseconds": {"1"}}, false},
+		{
+			"source IP header spelling",
+			trustDoc(trustStatement("Allow", trustOkta, `{"IpAddress":{"aws:SourceIp":"10.0.0.0/8"}}`)),
+			trustOkta,
+			map[string][]string{"Sourceip": {"10.1.2.3"}},
+			false,
+		},
+		{
+			"secure transport header spelling",
+			trustDoc(trustStatement("Allow", trustOkta, `{"Bool":{"aws:SecureTransport":"true"}}`)),
+			trustOkta,
+			map[string][]string{"Securetransport": {"true"}},
+			false,
+		},
+		{
+			"current time header spelling",
+			trustDoc(trustStatement("Allow", trustOkta, `{"DateLessThan":{"aws:CurrentTime":"2030-01-01T00:00:00Z"}}`)),
+			trustOkta,
+			map[string][]string{"Currenttime": {"2026-01-01T00:00:00Z"}},
+			false,
+		},
 		{"server keys", trustDoc(server), trustOkta, serverValues("10.1.2.3", "true", "2026-01-01T00:00:00Z"), true},
 		{"source IP outside", trustDoc(server), trustOkta, serverValues("192.0.2.1", "true", "2026-01-01T00:00:00Z"), false},
 		{"insecure transport", trustDoc(server), trustOkta, serverValues("10.1.2.3", "false", "2026-01-01T00:00:00Z"), false},
@@ -203,6 +230,16 @@ func TestTrustPolicyStoredUnderOtherRules(t *testing.T) {
 		{"Deny naming no provider", trustDoc(allow, `{"Effect":"Deny","NotPrincipal":{"Federated":"`+trustKeycloak+`"},"Action":`+trustAction+`}`), false},
 		{"Deny naming no action", trustDoc(allow, `{"Effect":"Deny","Principal":{"Federated":"`+trustOkta+`"},"NotAction":"sts:AssumeRole"}`), false},
 		{"Deny of another action", trustDoc(allow, `{"Effect":"Deny","Principal":{"Federated":"`+trustOkta+`"},"Action":"sts:AssumeRole"}`), true},
+		{"Deny of provider *", trustDoc(allow, trustStatement("Deny", "*", "")), false},
+		{"Deny of every provider name", trustDoc(allow, trustStatement("Deny", "arn:minio:iam:::oidc-provider/*", "")), false},
+		{"Deny of a provider pattern", trustDoc(allow, trustStatement("Deny", "arn:minio:iam:::oidc-provider/okt?", "")), false},
+		{"Deny of a wildcard whose condition fails", trustDoc(allow, trustStatement("Deny", "*", `{"StringEquals":{"jwt:sub":"a"}}`)), true},
+		{"Allow of a wildcard", trustDoc(trustStatement("Allow", "*", "")), false},
+		{"lowercase deny", trustDoc(allow, trustStatement("deny", trustOkta, "")), false},
+		{"lowercase deny of another provider", trustDoc(allow, trustStatement("deny", trustKeycloak, "")), true},
+		{"lowercase allow", trustDoc(trustStatement("allow", trustOkta, "")), false},
+		{"lowercase allow beside an Allow", trustDoc(allow, trustStatement("allow", trustOkta, "")), false},
+		{"no Effect", trustDoc(allow, trustStatement("", trustOkta, "")), false},
 	}
 
 	for _, tc := range testCases {
@@ -262,6 +299,21 @@ func TestTrustPolicyFederatedProviders(t *testing.T) {
 	want := []string{trustKeycloak, trustOkta}
 	if got := p.FederatedProviders(); !slices.Equal(got, want) {
 		t.Fatalf("FederatedProviders = %v, want %v", got, want)
+	}
+}
+
+// A trust condition's keys match the same names as identity policy keys.
+func TestTrustConditionKeysMatchByName(t *testing.T) {
+	p := mustParseTrustPolicy(t, trustDoc(trustStatement("Allow", trustOkta,
+		`{"StringEquals":{"jwt:sub":"a"},"IpAddress":{"aws:SourceIp":"10.0.0.0/8"}}`)))
+	keys := p.Statements[0].Conditions.Keys()
+	for _, name := range []condition.KeyName{condition.JWTSub, condition.AWSSourceIP} {
+		if !keys.Match(name.ToKey()) {
+			t.Errorf("%v does not match %v", keys, name)
+		}
+	}
+	if keys.Match(condition.JWTIss.ToKey()) {
+		t.Errorf("%v matches %v", keys, condition.JWTIss)
 	}
 }
 

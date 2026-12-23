@@ -179,6 +179,14 @@ func TestFederatedPrincipalOutsideTrustPolicy(t *testing.T) {
 		t.Fatalf("bucket policy: expected an invalid Principal error, got %v", err)
 	}
 
+	// A statement built in code is refused too.
+	built := BucketPolicy{Version: DefaultVersion, Statements: []BPStatement{
+		NewBPStatement("", Allow, NewFederatedPrincipal("p"), NewActionSet(GetObjectAction), NewResourceSet(NewResource("b/*")), nil),
+	}}
+	if err := built.Validate("b"); err == nil || !strings.Contains(err.Error(), "invalid Principal") {
+		t.Fatalf("built bucket policy: expected an invalid Principal error, got %v", err)
+	}
+
 	target := ResourcePolicyTarget{Warehouse: "wh"}
 	tables := `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":"*","Federated":"p"},"Action":["s3tables:GetTable"],"Resource":["arn:aws:s3tables:::bucket/wh/table/*"]}]}`
 	if _, err := ParseResourcePolicyForWrite([]byte(tables), target); err == nil || !strings.Contains(err.Error(), "Federated Principal") {
@@ -191,5 +199,34 @@ func TestFederatedPrincipalOutsideTrustPolicy(t *testing.T) {
 	}
 	if actions := stored.AllowedActions(); !actions.IsEmpty() {
 		t.Fatalf("stored resource policy grants %v", actions)
+	}
+}
+
+// A bucket policy drops a Federated entry beside AWS, so it marshals and
+// compares as if it never held one.
+func TestBucketPolicyDropsFederated(t *testing.T) {
+	statement := func(principal string) string {
+		return `{"Effect":"Allow","Principal":` + principal + `,"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}`
+	}
+	doc := `{"Version":"2012-10-17","Statement":[` +
+		statement(`{"AWS":"*","Federated":"p"}`) + `,` + statement(`{"AWS":"*"}`) + `]}`
+	want := `{"Version":"2012-10-17","Statement":[` + statement(`{"AWS":["*"]}`) + `]}`
+
+	var decoded BucketPolicy
+	if err := json.Unmarshal([]byte(doc), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := ParseBucketPolicyConfig(strings.NewReader(doc), "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []BucketPolicy{decoded, *parsed} {
+		got, err := json.Marshal(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != want {
+			t.Fatalf("marshaled %s, want %s", got, want)
+		}
 	}
 }

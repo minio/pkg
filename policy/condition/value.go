@@ -33,9 +33,9 @@ func getValuesByKey(m map[string][]string, key Key) []string {
 		return nil
 	}
 	name := key.Name()
-	// A claim name is case sensitive, so it never reads the canonical header
-	// spelling of its name.
-	if values, found := m[name]; found || key.claim || key.name.IsAdmin() {
+	// A trust policy's values hold token claims beside server data, so another
+	// spelling of a name could come from a claim.
+	if values, found := m[name]; found || key.exact || key.name.IsAdmin() {
 		return values
 	}
 	return m[http.CanonicalHeaderKey(name)]

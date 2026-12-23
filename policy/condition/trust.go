@@ -37,11 +37,10 @@ var trustKeys = map[KeyName]bool{
 var claimName = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 
 func parseTrustKey(s string) (Key, error) {
-	if claim, ok := strings.CutPrefix(s, "jwt:"); ok && claimName.MatchString(claim) {
-		return Key{name: KeyName(s), claim: true}, nil
-	}
-	if name := KeyName(s); trustKeys[name] {
-		return name.ToKey(), nil
+	name := KeyName(s)
+	claim, isClaim := strings.CutPrefix(s, "jwt:")
+	if trustKeys[name] || isClaim && claimName.MatchString(claim) {
+		return Key{name: name, exact: true}, nil
 	}
 	return Key{}, fmt.Errorf("invalid condition key '%v' in a trust policy", s)
 }
@@ -49,7 +48,8 @@ func parseTrustKey(s string) (Key, error) {
 // ParseTrustFunctions decodes the Condition of a role trust statement. Its
 // keys are sts:DurationSeconds, aws:SourceIp, aws:CurrentTime,
 // aws:SecureTransport and jwt:<claim>, which tests the identity token's claim
-// of exactly that name. Testing any claim is an AIStor extension.
+// of that name. Testing any claim is an AIStor extension. Every key reads only
+// the value of exactly its name.
 func ParseTrustFunctions(data []byte) (Functions, error) {
 	return parseFunctions(data, parseTrustKey)
 }

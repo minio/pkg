@@ -19,6 +19,7 @@ package policy
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/minio/minio-go/v7/pkg/set"
@@ -32,6 +33,10 @@ const oidcProviderARNPrefix = "arn:minio:iam:::oidc-provider/"
 // TrustPolicy is the trust policy of an AIStor role. It names the OpenID
 // providers whose tokens may assume the role through
 // sts:AssumeRoleWithWebIdentity, and the conditions those tokens must meet.
+//
+// Store and transmit it as JSON and read it with ParseTrustPolicy, never gob:
+// gob decodes conditions with the identity policy keys, which refuse custom
+// claims and let the others read another spelling of their name.
 type TrustPolicy struct {
 	ID         ID               `json:"ID,omitempty"`
 	Version    string           `json:"Version"`
@@ -116,16 +121,38 @@ func checkTrustPolicyFields(data []byte) error {
 		if err := checkKeys("a trust policy", st, "Sid", "Effect", "Principal", "Action", "Condition"); err != nil {
 			return err
 		}
-		raw, ok := st["Principal"]
-		if !ok {
-			continue
+		if raw, ok := st["Principal"]; ok {
+			if err := checkTrustPrincipalFields(raw); err != nil {
+				return err
+			}
 		}
-		var principal map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &principal); err != nil {
-			return Errorf("Principal of a trust policy must be an object naming Federated OpenID providers")
+		if raw, ok := st["Condition"]; ok {
+			if err := checkTrustConditionFields(raw); err != nil {
+				return err
+			}
 		}
-		if err := checkKeys("a trust policy Principal", principal, "Federated"); err != nil {
-			return err
+	}
+	return nil
+}
+
+func checkTrustPrincipalFields(data []byte) error {
+	var principal map[string]json.RawMessage
+	if err := json.Unmarshal(data, &principal); err != nil {
+		return Errorf("Principal of a trust policy must be an object naming Federated OpenID providers")
+	}
+	return checkKeys("a trust policy Principal", principal, "Federated")
+}
+
+// checkTrustConditionFields refuses an operator with no keys: it tests nothing,
+// so its statement would apply unconditionally.
+func checkTrustConditionFields(data []byte) error {
+	var operators map[string]map[string]json.RawMessage
+	if err := json.Unmarshal(data, &operators); err != nil {
+		return Errorf("%w", err)
+	}
+	for operator, keys := range operators {
+		if len(keys) == 0 {
+			return Errorf("condition operator '%v' names no key", operator)
 		}
 	}
 	return nil
@@ -154,10 +181,9 @@ func (s TrustStatement) validate() error {
 		return Errorf("Principal must name a Federated OpenID provider")
 	}
 	for _, provider := range s.Principal.Federated.ToSlice() {
-		// Providers are compared exactly, so a wildcard would leave a Deny
-		// that never applies.
+		// Providers are compared exactly, so a wildcard names none.
 		name, ok := strings.CutPrefix(provider, oidcProviderARNPrefix)
-		if !ok || name == "" || strings.ContainsAny(name, "*?") {
+		if !ok || name == "" || isWildcardProvider(name) {
 			return Errorf("Principal '%v' is not an OpenID provider ARN '%v<name>'", provider, oidcProviderARNPrefix)
 		}
 	}
@@ -167,37 +193,43 @@ func (s TrustStatement) validate() error {
 	return nil
 }
 
-// appliesTo reports whether the statement matches a token of providerARN
-// described by values. A Deny naming no provider or no action, which only a
-// policy stored under other write rules can hold, fails closed and applies.
-func (s TrustStatement) appliesTo(providerARN string, values map[string][]string) bool {
-	deny := s.Effect == Deny
-	if !s.Principal.Federated.Contains(providerARN) && (!deny || len(s.Principal.Federated) > 0) {
+func isWildcardProvider(provider string) bool {
+	return strings.ContainsAny(provider, "*?")
+}
+
+// appliesTo reports whether the statement, taken to have effect, matches a
+// token of providerARN described by values. A Deny naming no provider, a
+// wildcard one or no action, which only a policy stored under other write rules
+// can hold, fails closed and applies.
+func (s TrustStatement) appliesTo(effect Effect, providerARN string, values map[string][]string) bool {
+	deny := effect == Deny
+	federated := s.Principal.Federated
+	everyProvider := deny && (len(federated) == 0 || slices.ContainsFunc(federated.ToSlice(), isWildcardProvider))
+	if !everyProvider && !federated.Contains(providerARN) {
 		return false
 	}
 	if !s.Actions.Match(Action(AssumeRoleWithWebIdentityAction)) && (!deny || len(s.Actions) > 0) {
 		return false
 	}
-	return evaluateConditions(s.Effect, s.Conditions, values)
+	return evaluateConditions(effect, s.Conditions, values)
 }
 
 // IsAllowed reports whether a token of the OpenID provider providerARN may
-// assume the role: an Allow statement matches it and no Deny statement does.
+// assume the role: an Allow statement matches it and no Deny statement does. A
+// statement whose Effect is not Allow is a Deny.
 //
-// A condition key reads the entry of values named without its prefix, so
-// jwt:groups reads "groups" and sts:DurationSeconds reads "DurationSeconds".
-// Claims and server data share these names, so the caller must not let a token
-// claim supply a value the server sets.
+// A condition key reads only the entry of values named exactly as the key is
+// without its prefix, so jwt:groups reads "groups" and sts:DurationSeconds
+// reads "DurationSeconds". Claims and server data share this map, so the caller
+// must not let a token claim supply DurationSeconds, SourceIp, CurrentTime or
+// SecureTransport.
 func (p TrustPolicy) IsAllowed(providerARN string, values map[string][]string) bool {
 	allowed := false
 	for _, s := range p.Statements {
-		switch s.Effect {
-		case Deny:
-			if s.appliesTo(providerARN, values) {
-				return false
-			}
-		case Allow:
-			allowed = allowed || s.appliesTo(providerARN, values)
+		if s.Effect == Allow {
+			allowed = allowed || s.appliesTo(Allow, providerARN, values)
+		} else if s.appliesTo(Deny, providerARN, values) {
+			return false
 		}
 	}
 	return allowed
