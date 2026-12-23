@@ -196,6 +196,19 @@ var conditionFuncMap = map[string]func(Key, ValueSet, string) (Function, error){
 
 // UnmarshalJSON - decodes JSON data to Functions.
 func (functions *Functions) UnmarshalJSON(data []byte) error {
+	funcs, err := parseFunctions(data, parseKey)
+	if err != nil {
+		return err
+	}
+
+	*functions = funcs
+
+	return nil
+}
+
+// parseFunctions decodes JSON data to Functions, reading each key with
+// parseKey, which decides the keys a condition may name.
+func parseFunctions(data []byte, parseKey func(string) (Key, error)) (Functions, error) {
 	// As string kind, int kind then json.Unmarshaler is checked at
 	// https://github.com/golang/go/blob/master/src/encoding/json/decode.go#L618
 	// UnmarshalJSON() is not called for types extending string
@@ -205,43 +218,41 @@ func (functions *Functions) UnmarshalJSON(data []byte) error {
 	// Due to this issue, name and Key types cannot be used as map keys below.
 	nm := make(map[string]map[string]ValueSet)
 	if err := json.Unmarshal(data, &nm); err != nil {
-		return err
+		return nil, err
 	}
 
 	if len(nm) == 0 {
-		return fmt.Errorf("condition must not be empty")
+		return nil, fmt.Errorf("condition must not be empty")
 	}
 
 	funcs := []Function{}
 	for nameString, args := range nm {
 		n, err := parseName(nameString)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		for keyString, values := range args {
 			key, err := parseKey(keyString)
 			if err != nil {
-				return err
+				return nil, err
 			}
 
 			fn, ok := conditionFuncMap[n.name]
 			if !ok {
-				return fmt.Errorf("condition %v is not handled", n)
+				return nil, fmt.Errorf("condition %v is not handled", n)
 			}
 
 			f, err := fn(key, values, n.qualifier)
 			if err != nil {
-				return err
+				return nil, err
 			}
 
 			funcs = append(funcs, f)
 		}
 	}
 
-	*functions = funcs
-
-	return nil
+	return funcs, nil
 }
 
 // GobEncode - encodes Functions to gob data.

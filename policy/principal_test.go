@@ -20,6 +20,7 @@ package policy
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/minio/minio-go/v7/pkg/set"
@@ -33,6 +34,8 @@ func TestPrincipalIsValid(t *testing.T) {
 		{NewPrincipal("*"), true},
 		{NewPrincipal("arn:aws:iam::AccountNumber:root"), true},
 		{NewPrincipal(), false},
+		{NewFederatedPrincipal("arn:minio:iam:::oidc-provider/okta"), true},
+		{NewFederatedPrincipal(), false},
 	}
 
 	for i, testCase := range testCases {
@@ -53,6 +56,8 @@ func TestPrincipalIntersection(t *testing.T) {
 		{NewPrincipal("*"), NewPrincipal("*"), set.CreateStringSet("*")},
 		{NewPrincipal("arn:aws:iam::AccountNumber:root"), NewPrincipal("arn:aws:iam::AccountNumber:myuser"), set.CreateStringSet()},
 		{NewPrincipal(), NewPrincipal("*"), set.CreateStringSet()},
+		{NewFederatedPrincipal("a", "b"), NewFederatedPrincipal("b"), set.CreateStringSet("b")},
+		{NewFederatedPrincipal("a"), NewPrincipal("a"), set.CreateStringSet()},
 	}
 
 	for i, testCase := range testCases {
@@ -73,6 +78,8 @@ func TestPrincipalMarshalJSON(t *testing.T) {
 		{NewPrincipal("*"), []byte(`{"AWS":["*"]}`), false},
 		{NewPrincipal("arn:aws:iam::AccountNumber:*"), []byte(`{"AWS":["arn:aws:iam::AccountNumber:*"]}`), false},
 		{NewPrincipal(), nil, true},
+		{NewFederatedPrincipal("arn:minio:iam:::oidc-provider/okta"), []byte(`{"Federated":["arn:minio:iam:::oidc-provider/okta"]}`), false},
+		{Principal{AWS: set.CreateStringSet("*"), Federated: set.CreateStringSet("p")}, []byte(`{"AWS":["*"],"Federated":["p"]}`), false},
 	}
 
 	for i, testCase := range testCases {
@@ -124,6 +131,8 @@ func TestPrincipalUnmarshalJSON(t *testing.T) {
 		{[]byte(`"*"`), NewPrincipal("*"), false},
 		{[]byte(`{"AWS": "*"}`), NewPrincipal("*"), false},
 		{[]byte(`{"AWS": "arn:aws:iam::AccountNumber:*"}`), NewPrincipal("arn:aws:iam::AccountNumber:*"), false},
+		{[]byte(`{"Federated": "arn:minio:iam:::oidc-provider/okta"}`), NewFederatedPrincipal("arn:minio:iam:::oidc-provider/okta"), false},
+		{[]byte(`{"Federated": ["b", "a"]}`), NewFederatedPrincipal("a", "b"), false},
 		{[]byte(`"arn:aws:iam::AccountNumber:*"`), NewPrincipal(), true},
 		{[]byte(`["arn:aws:iam::AccountNumber:*", "arn:aws:iam:AnotherAccount:*"]`), NewPrincipal(), true},
 	}
@@ -142,5 +151,45 @@ func TestPrincipalUnmarshalJSON(t *testing.T) {
 				t.Fatalf("case %v: result: expected: %v, got: %v\n", i+1, testCase.expectedResult, result)
 			}
 		}
+	}
+}
+
+func TestPrincipalFederatedEqualsAndClone(t *testing.T) {
+	federated := NewFederatedPrincipal("a")
+	if federated.Equals(NewFederatedPrincipal("b")) || federated.Equals(NewPrincipal("a")) {
+		t.Fatal("different principals compare equal")
+	}
+	for _, p := range []Principal{federated, NewPrincipal("a"), {AWS: set.CreateStringSet("a"), Federated: set.CreateStringSet("b")}} {
+		clone := p.Clone()
+		if !clone.Equals(p) {
+			t.Fatalf("clone %v differs from %v", clone, p)
+		}
+	}
+	clone := federated.Clone()
+	clone.Federated.Add("b")
+	if federated.Federated.Contains("b") {
+		t.Fatal("clone shares the Federated set")
+	}
+}
+
+// Only a role trust policy takes a Federated principal.
+func TestFederatedPrincipalOutsideTrustPolicy(t *testing.T) {
+	doc := `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Federated":"p"},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}]}`
+	if _, err := ParseBucketPolicyConfig(strings.NewReader(doc), "b"); err == nil || !strings.Contains(err.Error(), "invalid Principal") {
+		t.Fatalf("bucket policy: expected an invalid Principal error, got %v", err)
+	}
+
+	target := ResourcePolicyTarget{Warehouse: "wh"}
+	tables := `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":"*","Federated":"p"},"Action":["s3tables:GetTable"],"Resource":["arn:aws:s3tables:::bucket/wh/table/*"]}]}`
+	if _, err := ParseResourcePolicyForWrite([]byte(tables), target); err == nil || !strings.Contains(err.Error(), "Federated Principal") {
+		t.Fatalf("resource policy: expected a Federated Principal error, got %v", err)
+	}
+
+	stored, err := ParseResourcePolicy([]byte(tables))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if actions := stored.AllowedActions(); !actions.IsEmpty() {
+		t.Fatalf("stored resource policy grants %v", actions)
 	}
 }

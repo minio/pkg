@@ -79,7 +79,9 @@ func (statement BPStatement) isValid() error {
 		return Errorf("invalid Effect %v", statement.Effect)
 	}
 
-	if !statement.Principal.IsValid() {
+	// A bucket policy grants to AWS principals only; a Federated one never
+	// matches a request.
+	if len(statement.Principal.AWS) == 0 {
 		return Errorf("invalid Principal %v", statement.Principal)
 	}
 

@@ -213,6 +213,9 @@ var DefaultPolicies = []struct {
 						Action(AttachPolicyAdminAction),
 						Action(UpdatePolicyAssociationAction),
 						Action(ListUserPoliciesAdminAction),
+						Action(CreateRoleAdminAction),
+						Action(DeleteRoleAdminAction),
+						Action(GetRoleAdminAction),
 						// Service account management
 						Action(CreateServiceAccountAdminAction),
 						Action(UpdateServiceAccountAdminAction),
@@ -494,6 +497,7 @@ var DefaultPolicies = []struct {
 						Action(GetGroupAdminAction),
 						Action(GetPolicyAdminAction),
 						Action(ListUserPoliciesAdminAction),
+						Action(GetRoleAdminAction),
 						Action(ListServiceAccountsAdminAction),
 						Action(ListTemporaryAccountsAdminAction),
 						// Replication info (read-only)

@@ -26,22 +26,25 @@ import (
 
 // Principal - policy principal.
 type Principal struct {
-	AWS set.StringSet
+	AWS set.StringSet `json:"AWS,omitempty"`
+	// Federated names identity providers, which only a role trust policy
+	// takes.
+	Federated set.StringSet `json:"Federated,omitempty"`
 }
 
 // IsValid - checks whether Principal is valid or not.
 func (p Principal) IsValid() bool {
-	return len(p.AWS) != 0
+	return len(p.AWS) != 0 || len(p.Federated) != 0
 }
 
 // Equals - returns true if principals are equal.
 func (p Principal) Equals(pp Principal) bool {
-	return p.AWS.Equals(pp.AWS)
+	return p.AWS.Equals(pp.AWS) && p.Federated.Equals(pp.Federated)
 }
 
 // Intersection - returns principals available in both Principal.
 func (p Principal) Intersection(principal Principal) set.StringSet {
-	return p.AWS.Intersection(principal.AWS)
+	return p.AWS.Intersection(principal.AWS).Union(p.Federated.Intersection(principal.Federated))
 }
 
 // MarshalJSON - encodes Principal to JSON data.
@@ -93,10 +96,19 @@ func (p *Principal) UnmarshalJSON(data []byte) error {
 
 // Clone clones Principal structure
 func (p Principal) Clone() Principal {
-	return NewPrincipal(p.AWS.ToSlice()...)
+	clone := NewPrincipal(p.AWS.ToSlice()...)
+	if len(p.Federated) > 0 {
+		clone.Federated = set.CreateStringSet(p.Federated.ToSlice()...)
+	}
+	return clone
 }
 
 // NewPrincipal - creates new Principal.
 func NewPrincipal(principals ...string) Principal {
 	return Principal{AWS: set.CreateStringSet(principals...)}
+}
+
+// NewFederatedPrincipal - creates new Principal of identity providers.
+func NewFederatedPrincipal(providers ...string) Principal {
+	return Principal{Federated: set.CreateStringSet(providers...)}
 }

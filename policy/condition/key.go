@@ -31,10 +31,16 @@ type Key struct {
 	// aws:username/. It names no variable, so saving refuses it, but a policy
 	// stored before that check must still load and marshal back unchanged.
 	emptyVariable bool
+	// claim marks a jwt:<claim> key of a role trust policy. It may name any
+	// claim, and reads only the value of exactly that name.
+	claim bool
 }
 
 // IsValid - checks if key is valid or not.
 func (key Key) IsValid() bool {
+	if key.claim {
+		return true
+	}
 	for _, name := range AllSupportedKeys {
 		if key.name == name {
 			return true
