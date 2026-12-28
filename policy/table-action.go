@@ -294,6 +294,10 @@ const (
 	// of a table's annotations.
 	S3TablesDeleteTableAnnotationAction TableAction = "s3tables:DeleteTableAnnotation"
 
+	// S3TablesRepairTableAction is an AIStor extension for correcting the
+	// file metrics a table's manifests record from an earlier diagnosis.
+	S3TablesRepairTableAction TableAction = "s3tables:RepairTable"
+
 	// AllS3TablesActions - all Amazon S3 Tables actions
 	AllS3TablesActions TableAction = "s3tables:*"
 )
@@ -382,6 +386,7 @@ var SupportedTableActions = map[TableAction]struct{}{
 	S3TablesGetTableAnnotationAction:                     {},
 	S3TablesListTableAnnotationsAction:                   {},
 	S3TablesDeleteTableAnnotationAction:                  {},
+	S3TablesRepairTableAction:                            {},
 	AllS3TablesActions:                                   {},
 }
 
@@ -540,6 +545,7 @@ func createTableActionConditionKeyMap() map[Action]condition.KeySet {
 	tableActionConditionKeyMap[Action(S3TablesGetTableAnnotationAction)] = withTableCommon()
 	tableActionConditionKeyMap[Action(S3TablesListTableAnnotationsAction)] = withTableCommon()
 	tableActionConditionKeyMap[Action(S3TablesDeleteTableAnnotationAction)] = withTableCommon()
+	tableActionConditionKeyMap[Action(S3TablesRepairTableAction)] = withTableCommon()
 
 	return tableActionConditionKeyMap
 }
@@ -656,6 +662,7 @@ var tableActionScopes = map[TableAction]tableActionScope{
 	S3TablesGetTableAnnotationAction:               tableScopeTable,
 	S3TablesListTableAnnotationsAction:             tableScopeTable,
 	S3TablesDeleteTableAnnotationAction:            tableScopeTable,
+	S3TablesRepairTableAction:                      tableScopeTable,
 }
 
 // scope returns the kind of resource action is authorized against, or zero

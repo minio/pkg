@@ -259,3 +259,31 @@ func TestDefaultTablesPoliciesViewSecurity(t *testing.T) {
 		}
 	}
 }
+
+func TestRepairTableAction(t *testing.T) {
+	action := S3TablesRepairTableAction
+	if !action.IsValid() {
+		t.Errorf("%v must be valid", action)
+	}
+	if action.scope() != tableScopeTable {
+		t.Errorf("%v: got scope %v, want table", action, action.scope())
+	}
+	keySet, ok := tableActionConditionKeyMap[Action(action)]
+	if !ok {
+		t.Fatalf("%v: no condition key set registered", action)
+	}
+	if !keySet.Match(condition.S3TablesTableTag.ToKey()) {
+		t.Errorf("%v: missing table tag condition key", action)
+	}
+	for _, name := range []string{"tablesReadOnly", "tablesReadWrite"} {
+		p, ok := findDefaultPolicy(name)
+		if !ok {
+			t.Fatalf("%s default policy not found", name)
+		}
+		for _, s := range p.Statements {
+			if s.Effect == Allow && s.Actions.Contains(Action(action)) {
+				t.Errorf("%s must not allow %v", name, action)
+			}
+		}
+	}
+}
