@@ -357,3 +357,172 @@ func TestDefaultPoliciesRoleActions(t *testing.T) {
 		}
 	}
 }
+
+// A stored Allow the write path refuses for its keys or operators grants
+// nothing, also after a round trip. The same Deny still applies.
+func TestTrustPolicyStoredUnsupported(t *testing.T) {
+	principal := `"Principal":{"Federated":"` + trustOkta + `"},"Action":` + trustAction
+	statement := func(effect, extra string) string {
+		return `{"Effect":"` + effect + `",` + principal + extra + `}`
+	}
+
+	extras := map[string]string{
+		"NotAction":             `,"NotAction":` + trustAction,
+		"NotPrincipal":          `,"NotPrincipal":{"Federated":"` + trustKeycloak + `"}`,
+		"Resource":              `,"Resource":"arn:aws:s3:::a"`,
+		"unknown statement key": `,"NotBefore":"2030-01-01"`,
+		"null unknown key":      `,"Resource":null`,
+		"keyless operator":      `,"Condition":{"StringEquals":{}}`,
+		"qualified Null":        `,"Condition":{"ForAllValues:Null":{"jwt:g":true}}`,
+		"qualified numeric":     `,"Condition":{"ForAllValues:NumericLessThanEquals":{"jwt:g":3}}`,
+		"qualified negation":    `,"Condition":{"ForAnyValue:StringNotEquals":{"jwt:g":"bad"}}`,
+	}
+	docs := map[string][2]string{}
+	for name, extra := range extras {
+		docs[name] = [2]string{
+			trustDoc(statement("Allow", extra)),
+			trustDoc(statement("Allow", ""), statement("Deny", extra)),
+		}
+	}
+	for name, principal := range map[string]string{
+		"unknown principal key": `{"Federated":"` + trustOkta + `","Service":"a"}`,
+		"AWS principal":         `{"Federated":"` + trustOkta + `","AWS":"*"}`,
+	} {
+		st := `{"Effect":"Allow","Principal":` + principal + `,"Action":` + trustAction + `}`
+		docs[name] = [2]string{
+			trustDoc(st),
+			trustDoc(statement("Allow", ""), strings.Replace(st, "Allow", "Deny", 1)),
+		}
+	}
+	docs["unknown document key"] = [2]string{
+		`{"Version":"2012-10-17","NotBefore":"2030-01-01","Statement":[` + statement("Allow", "") + `]}`,
+		`{"Version":"2012-10-17","NotBefore":"2030-01-01","Statement":[` + statement("Allow", "") + `,` + statement("Deny", "") + `]}`,
+	}
+
+	values := map[string][]string{"g": {"1", "10", "bad", "ok"}}
+	for name, pair := range docs {
+		for i, doc := range pair {
+			t.Run(name+[]string{" Allow", " Deny"}[i], func(t *testing.T) {
+				p, err := ParseTrustPolicy([]byte(doc))
+				if err != nil {
+					t.Fatal(err)
+				}
+				data, err := json.Marshal(p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				again, err := ParseTrustPolicy(data)
+				if err != nil {
+					t.Fatal(err)
+				}
+				copied := *again
+				for _, p := range []TrustPolicy{*p, *again, copied} {
+					if p.IsAllowed(trustOkta, values) {
+						t.Fatalf("allowed by %s", data)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestTrustPolicySetQualifiers(t *testing.T) {
+	refused := []string{
+		"StringNotEquals", "StringNotEqualsIgnoreCase", "StringNotLike",
+		"IpAddress", "NotIpAddress", "Null", "Bool",
+		"NumericEquals", "NumericNotEquals", "NumericLessThan", "NumericLessThanEquals",
+		"NumericGreaterThan", "NumericGreaterThanIfExists", "NumericGreaterThanEquals",
+		"DateEquals", "DateNotEquals", "DateLessThan", "DateLessThanEquals",
+		"DateGreaterThan", "DateGreaterThanEquals",
+	}
+	values := map[string]string{
+		"IpAddress": `"10.0.0.0/8"`, "NotIpAddress": `"10.0.0.0/8"`,
+		"Null": "true", "Bool": `"true"`,
+	}
+	for _, op := range refused {
+		value, ok := values[op]
+		switch {
+		case ok:
+		case strings.HasPrefix(op, "Date"):
+			value = `"2020-01-01T00:00:00Z"`
+		case strings.HasPrefix(op, "Numeric"):
+			value = "3"
+		default:
+			value = `"a"`
+		}
+		key := "jwt:g"
+		if strings.HasSuffix(op, "IpAddress") {
+			key = "aws:SourceIp"
+		} else if op == "Bool" {
+			key = "aws:SecureTransport"
+		}
+		for _, qualifier := range []string{"ForAllValues:", "ForAnyValue:"} {
+			for _, effect := range []string{"Allow", "Deny"} {
+				doc := trustDoc(trustStatement(effect, trustOkta, `{"`+qualifier+op+`":{"`+key+`":`+value+`}}`))
+				if _, err := ParseTrustPolicyForWrite([]byte(doc)); err == nil || !strings.Contains(err.Error(), "does not take") {
+					t.Errorf("%s %s%s: expected a refusal, got %v", effect, qualifier, op, err)
+				}
+			}
+		}
+		// Unqualified, the operator stays accepted.
+		mustParseTrustPolicy(t, trustDoc(trustStatement("Allow", trustOkta, `{"`+op+`":{"`+key+`":`+value+`}}`)))
+	}
+
+	// "YmFk" is base64 for "bad".
+	for op, value := range map[string]string{
+		"StringEquals": "bad", "StringEqualsIgnoreCase": "BAD", "StringLike": "ba*", "BinaryEquals": "YmFk",
+	} {
+		for _, tc := range []struct {
+			qualifier string
+			claim     []string
+			match     bool
+		}{
+			{"ForAllValues", []string{"bad"}, true},
+			{"ForAllValues", []string{"bad", "ok"}, false},
+			{"ForAnyValue", []string{"bad", "ok"}, true},
+			{"ForAnyValue", []string{"ok"}, false},
+		} {
+			cond := `{"` + tc.qualifier + `:` + op + `":{"jwt:g":"` + value + `"}}`
+			values := map[string][]string{"g": tc.claim}
+			allow := mustParseTrustPolicy(t, trustDoc(trustStatement("Allow", trustOkta, cond)))
+			if got := allow.IsAllowed(trustOkta, values); got != tc.match {
+				t.Errorf("Allow %s %v = %v, want %v", cond, tc.claim, got, tc.match)
+			}
+			deny := mustParseTrustPolicy(t, trustDoc(trustStatement("Allow", trustOkta, ""), trustStatement("Deny", trustOkta, cond)))
+			if got := deny.IsAllowed(trustOkta, values); got == tc.match {
+				t.Errorf("Deny %s %v = %v, want %v", cond, tc.claim, got, !tc.match)
+			}
+		}
+	}
+}
+
+func TestTrustPolicyDuplicateKeys(t *testing.T) {
+	allow := trustStatement("Allow", trustOkta, "")
+	statement := func(cond string) string { return trustDoc(trustStatement("Allow", trustOkta, cond)) }
+
+	for name, doc := range map[string]string{
+		"Version":   `{"Version":"2012-10-17","Version":"2012-10-17","Statement":[` + allow + `]}`,
+		"Statement": `{"Statement":[` + allow + `],"Statement":[` + allow + `]}`,
+		"Effect":    trustDoc(strings.Replace(allow, `{`, `{"Effect":"Deny",`, 1)),
+		"escaped":   trustDoc(strings.Replace(allow, `{`, `{"Eff\u0065ct":"Deny",`, 1)),
+		"Principal": trustDoc(strings.Replace(allow, `"Federated"`, `"Federated":"`+trustKeycloak+`","Federated"`, 1)),
+		"operator":  statement(`{"StringEquals":{"jwt:sub":"a"},"StringEquals":{"jwt:aud":"b"}}`),
+		"key":       statement(`{"StringEquals":{"jwt:sub":"a","jwt:sub":"b"}}`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := ParseTrustPolicyForWrite([]byte(doc)); err == nil || !strings.Contains(err.Error(), "duplicate key") {
+				t.Fatalf("expected a duplicate key error, got %v", err)
+			}
+		})
+	}
+
+	// The same key in different objects is fine.
+	mustParseTrustPolicy(t, trustDoc(allow, allow))
+	mustParseTrustPolicy(t, statement(`{"StringEquals":{"jwt:sub":"a"},"StringLike":{"jwt:sub":"a"}}`))
+
+	for _, doc := range []string{"", "{", "[]", statement("") + "{}", statement("") + "x"} {
+		if _, err := ParseTrustPolicyForWrite([]byte(doc)); err == nil {
+			t.Errorf("accepted %q", doc)
+		}
+	}
+}
