@@ -83,7 +83,7 @@ func AppendSubstitute(dst []byte, pattern string, values map[string][]string, es
 			ckey := KeyName(name)
 			// Only replace keys we know, and only when they carry a value.
 			if rvalues, ok := values[ckey.Name()]; CommonKeysMap[ckey] && ok && len(rvalues) > 0 && rvalues[0] != "" {
-				dst = appendText(dst, rvalues[0], escape)
+				dst = appendValue(dst, rvalues[0], escape)
 			} else {
 				dst = appendText(dst, pattern[:keyEnds+1], escape)
 			}
@@ -106,6 +106,23 @@ func appendText(dst []byte, s string, escape bool) []byte {
 		}
 		dst = append(dst, s[:i]...)
 		dst = append(dst, '\\', '\\')
+		s = s[i+1:]
+	}
+}
+
+// appendValue appends the value of a variable to dst. With escape set, '*' and
+// '?' are escaped as well, so the value matches only itself.
+func appendValue(dst []byte, s string, escape bool) []byte {
+	if !escape {
+		return append(dst, s...)
+	}
+	for {
+		i := strings.IndexAny(s, `\*?`)
+		if i < 0 {
+			return append(dst, s...)
+		}
+		dst = append(dst, s[:i]...)
+		dst = append(dst, '\\', s[i])
 		s = s[i+1:]
 	}
 }

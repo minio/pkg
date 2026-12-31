@@ -368,6 +368,20 @@ func TestResourceMatchEscapes(t *testing.T) {
 	}
 }
 
+// A '*' or '?' in a variable's value matches only itself, never another name.
+func TestResourceMatchVariableValueIsLiteral(t *testing.T) {
+	conditionValues := map[string][]string{"username": {"team_*"}}
+	r := NewResource("mybucket/users/${aws:username}/*")
+	for resource, want := range map[string]bool{
+		"mybucket/users/team_*/report.csv":       true,
+		"mybucket/users/team_finance/report.csv": false,
+	} {
+		if got := r.Match(resource, conditionValues); got != want {
+			t.Errorf("Match(%q) = %v, want %v", resource, got, want)
+		}
+	}
+}
+
 // TestResourceStarRoundTrip pins how "*" and "*"-prefixed strings parse and
 // serialize. "*" used to come back as "**", which broke clients that match the
 // policy JSON itself. A "*" followed by more text is not an ARN; it still loads
