@@ -93,7 +93,8 @@ func (s *ResourceStatement) canAllow() bool {
 // appliesToEveryone reports whether the statement's Principal is the
 // wildcard, the only form this release gives a meaning to.
 func (s ResourceStatement) appliesToEveryone() bool {
-	return len(s.NotPrincipal) == 0 && len(s.Principal.AWS) == 1 && s.Principal.AWS.Contains("*")
+	return len(s.NotPrincipal) == 0 && len(s.Principal.Federated) == 0 &&
+		len(s.Principal.AWS) == 1 && s.Principal.AWS.Contains("*")
 }
 
 // ParseResourcePolicy parses a stored resource policy. Only the JSON shape is
@@ -145,7 +146,7 @@ func checkResourcePolicyFields(data []byte) error {
 		return Errorf("%w", err)
 	}
 	// AWS documents spell the policy ID "Id"; this package writes "ID".
-	if err := checkKeys(doc, "ID", "Id", "Version", "Statement"); err != nil {
+	if err := checkKeys("a resource policy", doc, "ID", "Id", "Version", "Statement"); err != nil {
 		return err
 	}
 	var statements []map[string]json.RawMessage
@@ -155,17 +156,18 @@ func checkResourcePolicyFields(data []byte) error {
 		}
 	}
 	for _, st := range statements {
-		if err := checkKeys(st, "Sid", "Effect", "Principal", "Action", "Resource", "Condition"); err != nil {
+		if err := checkKeys("a resource policy", st, "Sid", "Effect", "Principal", "Action", "Resource", "Condition"); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func checkKeys(obj map[string]json.RawMessage, allowed ...string) error {
+// checkKeys refuses a key of obj, a part of document, that is not in allowed.
+func checkKeys(document string, obj map[string]json.RawMessage, allowed ...string) error {
 	for key := range obj {
 		if !slices.Contains(allowed, key) {
-			return Errorf("'%v' is not supported in a resource policy", key)
+			return Errorf("'%v' is not supported in %v", key, document)
 		}
 	}
 	return nil
@@ -195,6 +197,9 @@ func (s ResourceStatement) validate(target ResourcePolicyTarget) error {
 	}
 	if len(s.NotResources) > 0 {
 		return Errorf("NotResource is not supported in a resource policy")
+	}
+	if len(s.Principal.Federated) > 0 {
+		return Errorf("a Federated Principal is not supported in a resource policy")
 	}
 	if !s.Principal.IsValid() {
 		return Errorf("Principal must not be empty")

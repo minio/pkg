@@ -18,6 +18,7 @@
 package policy
 
 import (
+	"encoding/json"
 	"strings"
 
 	"github.com/minio/pkg/v3/policy/condition"
@@ -33,6 +34,20 @@ type BPStatement struct {
 	Resources    ResourceSet         `json:"Resource"`
 	NotResources ResourceSet         `json:"NotResource,omitempty"`
 	Conditions   condition.Functions `json:"Condition,omitempty"`
+}
+
+// UnmarshalJSON decodes the statement. A bucket policy takes AWS principals
+// only, so a Federated entry is dropped.
+func (statement *BPStatement) UnmarshalJSON(data []byte) error {
+	// subtype to avoid recursive call to UnmarshalJSON()
+	type subStatement BPStatement
+	// Decode over the current value and keep what was read on an error, as
+	// decoding a struct without this method does.
+	st := subStatement(*statement)
+	err := json.Unmarshal(data, &st)
+	st.Principal.Federated = nil
+	*statement = BPStatement(st)
+	return err
 }
 
 // IsAllowed - checks given policy args is allowed to continue the Rest API.
@@ -79,7 +94,9 @@ func (statement BPStatement) isValid() error {
 		return Errorf("invalid Effect %v", statement.Effect)
 	}
 
-	if !statement.Principal.IsValid() {
+	// A bucket policy grants to AWS principals only; a Federated one never
+	// matches a request.
+	if len(statement.Principal.AWS) == 0 {
 		return Errorf("invalid Principal %v", statement.Principal)
 	}
 

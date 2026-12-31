@@ -31,10 +31,17 @@ type Key struct {
 	// aws:username/. It names no variable, so saving refuses it, but a policy
 	// stored before that check must still load and marshal back unchanged.
 	emptyVariable bool
+	// exact marks a key of a role trust policy: a jwt:<claim> key, which may
+	// name any claim, or a server key. It reads only the value of exactly its
+	// name.
+	exact bool
 }
 
 // IsValid - checks if key is valid or not.
 func (key Key) IsValid() bool {
+	if key.exact {
+		return true
+	}
 	for _, name := range AllSupportedKeys {
 		if key.name == name {
 			return true
@@ -155,6 +162,11 @@ func (set KeySet) Match(key Key) bool {
 		return true
 	}
 	_, ok = set[key.name.ToKey()]
+	if ok {
+		return true
+	}
+	// The keys of a trust policy match by name too.
+	_, ok = set[Key{name: key.name, exact: true}]
 	return ok
 }
 

@@ -191,6 +191,16 @@ const (
 	// ListUserPoliciesAdminAction - allows listing user policies
 	ListUserPoliciesAdminAction AdminAction = "admin:ListUserPolicies"
 
+	// Role Actions
+
+	// CreateRoleAdminAction - allow creating and updating roles, an AIStor
+	// extension
+	CreateRoleAdminAction AdminAction = "admin:CreateRole"
+	// DeleteRoleAdminAction - allow deleting a role, an AIStor extension
+	DeleteRoleAdminAction AdminAction = "admin:DeleteRole"
+	// GetRoleAdminAction - allow getting and listing roles, an AIStor extension
+	GetRoleAdminAction AdminAction = "admin:GetRole"
+
 	// Bucket quota Actions
 
 	// SetBucketQuotaAdminAction - allow setting bucket quota
@@ -399,6 +409,9 @@ var SupportedAdminActions = map[AdminAction]struct{}{
 	AttachPolicyAdminAction:          {},
 	UpdatePolicyAssociationAction:    {},
 	ListUserPoliciesAdminAction:      {},
+	CreateRoleAdminAction:            {},
+	DeleteRoleAdminAction:            {},
+	GetRoleAdminAction:               {},
 	SetBucketQuotaAdminAction:        {},
 	GetBucketQuotaAdminAction:        {},
 	SetBucketCompressionAdminAction:  {},
