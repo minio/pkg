@@ -76,6 +76,30 @@ func TestSubstitute(t *testing.T) {
 	}
 }
 
+// A variable's value is text: its '*', '?' and '\' match only themselves.
+func TestSubstituteValueIsLiteral(t *testing.T) {
+	values := map[string][]string{"username": {`team_*?\`}}
+	pattern := Substitute("bucket/users/${aws:username}/*", values, true)
+	if want := `bucket/users/team_\*\?\\/*`; pattern != want {
+		t.Fatalf("Substitute = %q, want %q", pattern, want)
+	}
+	if !wildcard.MatchEscaped(pattern, `bucket/users/team_*?\/report.csv`) {
+		t.Fatalf("%q does not match the user's own prefix", pattern)
+	}
+	for _, other := range []string{
+		"bucket/users/team_finance/report.csv",
+		"bucket/users/team_ab/report.csv",
+		`bucket/users/team_*x\/report.csv`,
+	} {
+		if wildcard.MatchEscaped(pattern, other) {
+			t.Errorf("%q matches %q", pattern, other)
+		}
+	}
+	if got := Substitute("bucket/users/${aws:username}/*", values, false); got != `bucket/users/team_*?\/*` {
+		t.Errorf("Substitute(false) = %q", got)
+	}
+}
+
 // An unclosed '${' must not restart the scan for '}' one byte later. Doing so
 // is quadratic in the pattern length.
 func TestSubstituteUnterminatedVariablesAreLinear(t *testing.T) {
